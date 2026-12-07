@@ -11,7 +11,7 @@ import {
 } from "@/lib/traveller-billing";
 
 /** Admin-only billing adjustment for new and existing individual travellers. */
-export async function saveTravellerBilling(bookingId: string, rows: TravellerBillingRow[]) {
+export async function saveTravellerBilling(bookingId: string, rows: TravellerBillingRow[], selectedSlot: number, expectedRevision: number) {
   const session = await getAdminSession();
   if (!session || !["ADMIN", "SUPER_ADMIN"].includes(session.role)) {
     return { error: "Only an administrator may adjust traveller charges." };
@@ -20,7 +20,8 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
     if (!ObjectId.isValid(bookingId)) return { error: "Invalid booking ID." };
     const booking = await db.booking.findUnique({ where: { id: bookingId } });
     if (!booking) return { error: "Booking not found." };
-    if (!Array.isArray(rows)) return { error: "Traveller billing rows are missing." };
+    if (!Array.isArray(rows) || rows.length !== 1 || !Number.isSafeInteger(selectedSlot) || selectedSlot < 1 || rows[0]?.slot !== selectedSlot) return { error: "Select exactly one traveller." };
+    if (Number(booking.billingRevision ?? 0) !== expectedRevision) return { error: "This booking changed. Reload the profile before saving." };
 
     const history = Array.isArray(booking.payments) ? booking.payments : [];
     const recordedPaid = history.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
@@ -32,9 +33,11 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
     const fallbackFare = Number(batch?.priceOverride ?? batch?.package?.price ?? 0);
     const previousRows = getBookingBillingRows(booking, fallbackFare);
     // Preserve the original booked rate; adjustments must not rewrite its snapshot.
-    rows = rows.map((row, index) => ({
-      ...row, baseFare: previousRows[index]?.baseFare ?? row.baseFare,
-    }));
+    const selected = rows[0];
+    if (!previousRows.some(row => row.slot === selectedSlot)) return { error: "Traveller not found." };
+    rows = previousRows.map(row => row.slot === selectedSlot
+      ? { ...selected, slot: row.slot, baseFare: row.baseFare }
+      : row);
     const bill = calculateBookingBilling({
       rows, travellerCount: Number(booking.travellerCount) || 1, paidAmount,
     });
@@ -78,7 +81,7 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
 
     try {
       await getDb().collection("TravellerBillingAudit").insertOne({
-        bookingId, tripBatchId: booking.tripBatchId,
+        bookingId, tripBatchId: booking.tripBatchId, travellerSlot: selectedSlot,
         actorId: session.userId,
         actorEmail: session.email,
         beforeTotal: Number(booking.totalAmount || 0),
@@ -97,6 +100,7 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
     revalidatePath("/admin/dashboard");
     revalidatePath(`/admin/upcoming-trips/${booking.tripBatchId}`);
     revalidatePath(`/admin/upcoming-trips/${booking.tripBatchId}/customers/${bookingId}`);
+    revalidatePath(`/admin/upcoming-trips/${booking.tripBatchId}/customers/${bookingId}/travellers/${selectedSlot}`);
     return { success: true, bill };
   } catch (error: unknown) {
     console.error("Billing save failed:", error);

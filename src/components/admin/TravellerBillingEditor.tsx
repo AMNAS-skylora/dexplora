@@ -19,8 +19,8 @@ const benefits: Array<{ value: TravellerBenefit; label: string }> = [
   { value: "FULL_FREE", label: "Fully Complimentary — Package & Extras Free" },
   { value: "PACKAGE_FREE", label: "Package Free — Extras Charged Separately" },
   { value: "TICKET_FREE", label: "Included Sleeper Ticket Free" },
-  { value: "PRICE_INCREASE", label: "Increase Package Price (+₹)" },
-  { value: "PRICE_DECREASE", label: "Decrease Package Price (−₹)" },
+  { value: "PRICE_INCREASE", label: "Increase Individual Price (+₹)" },
+  { value: "PRICE_DECREASE", label: "Decrease Individual Price (−₹)" },
   { value: "CUSTOM", label: "Custom Package Amount (legacy / negotiated)" },
 ];
 const categories: Array<{ value: TravellerExtraCharge["category"]; label: string }> = [
@@ -33,11 +33,13 @@ const categories: Array<{ value: TravellerExtraCharge["category"]; label: string
 ];
 
 export function TravellerBillingEditor({
-  bookingId, paidAmount, initialRows,
+  bookingId, paidAmount, initialRows, selectedSlot, billingRevision,
 }: {
   bookingId: string;
   paidAmount: number;
   initialRows: TravellerBillingRow[];
+  selectedSlot: number;
+  billingRevision: number;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<TravellerBillingRow[]>(initialRows);
@@ -82,7 +84,9 @@ export function TravellerBillingEditor({
     if (!bill || saving) return;
     setSaving(true); setMessage(""); setSaved(false);
     try {
-      const result = await saveTravellerBilling(bookingId, rows);
+      const selected = rows.find(row => row.slot === selectedSlot);
+      if (!selected) throw new Error("Traveller not found.");
+      const result = await saveTravellerBilling(bookingId, [selected], selectedSlot, billingRevision);
       if (result.error) setMessage(result.error);
       else {
         setSaved(true);
@@ -100,17 +104,17 @@ export function TravellerBillingEditor({
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-[#0B1026]">
           <Gift className="h-5 w-5 text-[#3478F6]" />
-          <h2 className="text-lg font-extrabold">Traveller Billing & Price Adjustments</h2>
+          <h2 className="text-lg font-extrabold">Individual Price & Services</h2>
         </div>
         <p className="text-xs sm:text-sm text-[#667085]">
-          Increase or decrease each traveller’s package price with a reason, or set free services and extras.
+          Increase or decrease only this person’s price with a reason, or set their free services and extras.
           The rate already booked is preserved, even if the package price changes later.
         </p>
       </div>
 
       <div className="space-y-4">
-        {rows.map((row, index) => {
-          const preview = bill?.rows[index];
+        {rows.filter(row => row.slot === selectedSlot).map((row) => {
+          const preview = bill?.rows[row.slot - 1];
           return (
             <article key={row.slot} className="rounded-2xl border border-[#DCE5F4] bg-[#F8FAFF] p-4 space-y-4">
               <div className="flex flex-wrap justify-between items-center gap-3">
@@ -130,7 +134,7 @@ export function TravellerBillingEditor({
                     className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
-                  Package Price / Complimentary Type
+                  Individual Price / Complimentary Type
                   <select value={row.benefit}
                     onChange={(event) => changeRow(row.slot, { benefit: event.target.value as TravellerBenefit })}
                     className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm">
@@ -149,7 +153,7 @@ export function TravellerBillingEditor({
                   </select>
                 </label>
                 <div className="text-xs rounded-xl border border-[#E8ECF3] bg-white px-3 py-3">
-                  <span className="text-[#667085]">Original package rate (per traveller)</span>
+                  <span className="text-[#667085]">Original booked price (this person)</span>
                   <p className="mt-1 text-sm font-extrabold text-[#0B1026]">{money(row.baseFare)}</p>
                 </div>
                 {row.benefit === "TICKET_FREE" && (
@@ -261,7 +265,7 @@ export function TravellerBillingEditor({
           <div className="flex justify-between"><span>Package Charges</span><strong>{money(bill.packagePayable)}</strong></div>
           <div className="flex justify-between"><span>Additional Charges</span><strong>{money(bill.extrasPayable)}</strong></div>
           <div className="flex justify-between"><span>Free / Discounted Value</span><strong>{money(bill.discountAmount)}</strong></div>
-          <div className="flex justify-between border-t border-[#DBE6FF] pt-2 font-extrabold text-[#0B1026]"><span>Traveller Total</span><span>{money(bill.totalAmount)}</span></div>
+          <div className="flex justify-between border-t border-[#DBE6FF] pt-2 font-extrabold text-[#0B1026]"><span>Group Booking Total</span><span>{money(bill.totalAmount)}</span></div>
           <div className="flex justify-between"><span>Already Paid (unchanged)</span><strong>{money(bill.paidAmount)}</strong></div>
           <div className="flex justify-between font-extrabold"><span>Balance Due</span><span>{money(bill.balanceAmount)}</span></div>
           {bill.creditAmount > 0 && (
@@ -275,7 +279,7 @@ export function TravellerBillingEditor({
       {message && <p role="status" className={`text-sm font-semibold ${saved ? "text-emerald-700" : "text-red-600"}`}>{message}</p>}
       <button type="button" disabled={!bill || saving} onClick={save}
         className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#3478F6] px-6 py-3 text-sm font-extrabold text-white disabled:opacity-50">
-        <Save className="h-4 w-4" /> {saving ? "Saving Traveller Billing..." : "Save Traveller Billing"}
+        <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save This Person"}
       </button>
     </section>
   );

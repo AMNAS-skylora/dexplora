@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatDate, formatPrice, getWhatsAppLink } from "@/lib/utils";
-import { TravellerBillingEditor } from "@/components/admin/TravellerBillingEditor";
-import { getBookingBillingRows, type TravellerBillingRow } from "@/lib/traveller-billing";
+import { calculateBookingBilling, getBookingBillingRows, type TravellerBillingRow } from "@/lib/traveller-billing";
 import {
   addPaymentToBooking,
   addTravellerToBookingList,
@@ -189,6 +188,11 @@ export function CustomerDetailClient({ event, customer }: CustomerDetailClientPr
     await toggleCheckInStatus(customer.id, nextStatus, travellerId);
   };
 
+  const billingRows = getBookingBillingRows(customer, event.packagePrice);
+  let individualBill: ReturnType<typeof calculateBookingBilling> | undefined;
+  try {
+    individualBill = calculateBookingBilling({ rows: billingRows, travellerCount: customer.travellerCount, paidAmount: customer.paidAmount });
+  } catch { /* Individual profiles remain accessible for correction. */ }
   const paymentsList = Array.isArray(customer.payments) ? customer.payments : [];
   const travellersList = Array.isArray(customer.travellers) && customer.travellers.length > 0
     ? customer.travellers
@@ -266,13 +270,27 @@ export function CustomerDetailClient({ event, customer }: CustomerDetailClientPr
         </div>
       </div>
 
-      {/* Per-person complimentary packages, included tickets and additional AC charges */}
-      <TravellerBillingEditor
-        key={`${customer.id}:${customer.billingRevision ?? 0}`}
-        bookingId={customer.id}
-        paidAmount={customer.paidAmount}
-        initialRows={getBookingBillingRows(customer, event.packagePrice)}
-      />
+      {/* Each reserved person has a separate billing profile, including unnamed seats. */}
+      <section className="rounded-3xl border border-[#E8ECF3] bg-white p-4 sm:p-6 space-y-3">
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0B1026]">
+          <User className="w-4 h-4 text-[#3478F6]" /> Individual Traveller Profiles ({billingRows.length})
+        </h2>
+        <p className="text-xs text-gray-500">Open a person to edit only their own price, discount, extra services or reason. Group payments remain on this booking.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {billingRows.map(row => (
+            <Link key={row.slot}
+              href={`/admin/upcoming-trips/${event.id}/customers/${customer.id}/travellers/${row.slot}`}
+              className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#DCE5F4] bg-[#F8FAFF] p-4 hover:border-[#3478F6]">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#3478F6]">Person {row.slot}</p>
+                <p className="break-words font-extrabold text-sm text-[#0B1026]">{row.name}</p>
+                <p className="mt-1 text-xs font-semibold text-gray-600">Payable: {formatPrice(individualBill?.rows[row.slot - 1]?.totalPayable ?? row.baseFare)}</p>
+              </div>
+              <span className="shrink-0 rounded-xl bg-[#3478F6] px-3 py-2 text-xs font-bold text-white">Open Profile ›</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {/* Customer Profile & Booking Overview Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

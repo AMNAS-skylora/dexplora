@@ -51,3 +51,7 @@ On the existing customer page, choose Increase Package Price or Decrease Package
 ## Package itinerary dates
 
 The public package defaults to the latest-created non-cancelled, non-completed event whose departure date is today or later (India calendar date). A valid explicitly selected departure overrides the default. All itinerary day dates use that event's start date; no active event means no itinerary dates. Calendar selection updates the package departure query.
+
+### Open an individual profile (mobile or desktop)
+
+Event Manifest → View Profile → Individual Traveller Profiles → Open Profile. Each reserved person has their own route and only that person's billing controls are editable. Save This Person updates just the selected billing slot on the server and recomputes the group balance without changing payments or other persons' fares. Unnamed reserved slots remain accessible and can be named in their profile. The shared package and event rates are never edited here.

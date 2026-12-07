@@ -875,7 +875,10 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                   </div>
 
                   <div>
-                    <h3 className="font-extrabold text-sm text-[#0B1026]">{b.customerName}</h3>
+                    <Link href={`/admin/upcoming-trips/${batch.id}/customers/${b.id}`}
+                      className="flex items-center gap-1 font-extrabold text-sm text-[#0B1026] hover:text-[#3478F6]">
+                      {b.customerName}<ChevronRight className="w-4 h-4 text-[#3478F6]" />
+                    </Link>
                     <p className="text-xs text-gray-500 font-semibold flex items-center gap-1 mt-0.5">
                       <Phone className="w-3 h-3 text-[#3478F6]" />
                       {b.phone}
@@ -909,7 +912,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8ECF3]">
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#E8ECF3]">
+                    <Link href={`/admin/upcoming-trips/${batch.id}/customers/${b.id}`} className="px-3 py-2 rounded-xl bg-[#3478F6] text-white text-xs font-bold">View Profile</Link>
                     <button
                       onClick={() => setPaymentModalBooking(b)}
                       className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold cursor-pointer"
