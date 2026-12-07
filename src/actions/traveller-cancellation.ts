@@ -3,10 +3,10 @@
 import { ObjectId } from "mongodb";
 import { db, getDb, getClientPromise } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
-import { activeTravellerCount, calculateBookingBilling, cancelTravellerRow, getBookingBillingRows } from "@/lib/traveller-billing";
+import { activeTravellerCount, calculateBookingBilling, cancelTravellerRetainingPaid, getBookingBillingRows } from "@/lib/traveller-billing";
 import { revalidatePath } from "next/cache";
 
-export async function cancelIndividualTraveller(eventId: string, bookingId: string, slot: number, fee: number, reason: string, revision: number) {
+export async function cancelIndividualTraveller(eventId: string, bookingId: string, slot: number, confirmedPersonPaid: number | null, reason: string, revision: number, expectedPaid: number) {
   const admin = await getAdminSession();
   if (!admin || !["ADMIN","SUPER_ADMIN"].includes(admin.role)) return { error: "Administrator access required." };
   if (!ObjectId.isValid(eventId) || !ObjectId.isValid(bookingId) || !Number.isSafeInteger(slot) || slot < 1)
@@ -27,8 +27,9 @@ export async function cancelIndividualTraveller(eventId: string, bookingId: stri
         if (activeTravellerCount(booking as any) < 1) throw new Error("No active traveller in this booking.");
         if (Number(booking.billingRevision ?? 0) !== revision) throw new Error("Booking changed. Reload before cancelling.");
         const rows = getBookingBillingRows(booking as any, Number(batch.priceOverride ?? batch.package?.price ?? 0));
-        const next = cancelTravellerRow(rows, slot, fee, reason, new Date().toISOString(), admin.userId);
         const paid = Math.max(Number(booking.paidAmount)||0, (Array.isArray(booking.payments) ? booking.payments : []).reduce((sum: number,p: any)=>sum+(Number(p.amount)||0),0));
+        if (Math.round(paid * 100) !== Math.round(expectedPaid * 100)) throw new Error("Payments changed. Reload before cancelling.");
+        const next = cancelTravellerRetainingPaid(rows, slot, paid, confirmedPersonPaid, reason, new Date().toISOString(), admin.userId);
         const bill = calculateBookingBilling({ rows: next, travellerCount: Number(booking.travellerCount)||1, paidAmount: paid });
         const booked = Number(event.bookedSeats);
         const available = Number(event.availableSeats);

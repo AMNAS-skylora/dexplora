@@ -63,3 +63,32 @@ test("cancellation fee contributes once to revenue and only active travellers in
   assert.equal(lastBill.totalAmount, 1000);
   assert.equal(bookingCancellationFees({ billingRows: lastBill.rows }), 1000);
 });
+
+import { cancelTravellerRetainingPaid, remainingCancellationPayment } from "../src/lib/traveller-billing.ts";
+test("single person cancellation retains actual advance only, never unpaid balance", () => {
+  const rows = createInitialBillingRows(1, 10499, ["A"]);
+  for (const paid of [0, 2000, 10499, 11000]) {
+    const cancelled = cancelTravellerRetainingPaid(rows, 1, paid, null, "Unable to travel", "2026-12-07T00:00:00Z");
+    const bill = calculateBookingBilling({ rows: cancelled, travellerCount: 1, paidAmount: paid });
+    assert.equal(bill.totalAmount, paid);
+    assert.equal(bill.cancellationFeeTotal, paid);
+    assert.equal(bill.balanceAmount, 0);
+    assert.equal(bill.creditAmount, 0);
+    assert.equal(bill.rows[0].cancellation.retainedPaid, paid);
+  }
+});
+test("group cancellation requires actual payment attribution and prevents double allocation", () => {
+  const rows = createInitialBillingRows(2, 10499, ["A","B"]);
+  assert.throws(() => cancelTravellerRetainingPaid(rows, 1, 3000, null, "Cancelled", ""), /Confirm/);
+  const first = cancelTravellerRetainingPaid(rows, 1, 3000, 2000, "Cancelled", "");
+  assert.equal(remainingCancellationPayment(first, 3000), 1000);
+  assert.throws(() => cancelTravellerRetainingPaid(first, 2, 3000, 1001, "Cancelled", ""), /exceeds/);
+  const bill = calculateBookingBilling({ rows: first, travellerCount: 2, paidAmount: 3000 });
+  assert.equal(bill.rows[1].totalPayable, 10499);
+  assert.equal(bill.balanceAmount, 9499);
+  const second = cancelTravellerRetainingPaid(first, 2, 3000, 1000, "Cancelled", "");
+  const final = calculateBookingBilling({ rows: second, travellerCount: 2, paidAmount: 3000 });
+  assert.equal(final.totalAmount, 3000);
+  assert.equal(final.balanceAmount, 0);
+  assert.equal(final.creditAmount, 0);
+});

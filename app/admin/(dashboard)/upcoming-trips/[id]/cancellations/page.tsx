@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
-import { getBookingBillingRows, calculateBookingBilling } from "@/lib/traveller-billing";
+import { getBookingBillingRows, calculateBookingBilling, remainingCancellationPayment } from "@/lib/traveller-billing";
 import { CancellationManager, type CancellationPerson } from "./CancellationManager";
 
 export const revalidate = 0;
@@ -27,6 +27,7 @@ export default async function CancellationsPage({ params, searchParams }: {
       for (const row of bill.rows) people.push({
         bookingId: String(booking.id), bookingRef: String(booking.bookingRef || ""), phone: String(booking.phone || ""),
         slot: row.slot, name: row.name, payable: row.totalPayable, groupTotal: bill.totalAmount, paid,
+        groupSize: rows.length, availablePaid: remainingCancellationPayment(rows, paid),
         revision: Number(booking.billingRevision ?? 0), cancellation: row.cancellation,
       });
     } catch { /* Invalid legacy billing must be repaired before cancelling. */ }

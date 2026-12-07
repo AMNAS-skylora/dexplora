@@ -16,6 +16,8 @@ export interface TravellerExtraCharge {
 
 export interface TravellerCancellation {
   fee: number;
+  /** Actual received payment retained, not a new charge. Missing on legacy cancellations. */
+  retainedPaid?: number;
   previousPayable: number;
   reason: string;
   cancelledAt: string;
@@ -181,7 +183,9 @@ export function calculateBookingBilling(input: BookingBillingInput) {
     const cancellation = row.cancellation ?? null;
     if (cancellation) {
       const fee = money(Number(cancellation.fee), "cancellation fee");
-      if (fee > money(Number(cancellation.previousPayable), "previous payable") || !cancellation.reason?.trim())
+      const previousPayable = money(Number(cancellation.previousPayable), "previous payable");
+      const retained = cancellation.retainedPaid == null ? null : money(Number(cancellation.retainedPaid), "retained payment");
+      if ((retained == null ? fee > previousPayable : fee !== retained) || !cancellation.reason?.trim())
         throw new Error("Invalid cancellation details.");
       cancellationFeeTotal += fee;
       cancellationListTotal += baseFare + extraList;
@@ -249,4 +253,26 @@ export function cancelTravellerRow(rows: TravellerBillingRow[], slot: number, fe
 /** Cancellation fees are already included in booking revenue, never add them twice. */
 export function bookingCancellationFees(booking: { billingRows?: TravellerBillingRow[] }): number {
   return Math.round((Array.isArray(booking.billingRows) ? booking.billingRows.reduce((sum,row) => sum + (Number(row.cancellation?.fee) || 0), 0) : 0) * 100) / 100;
+}
+
+/** Never invent an unpaid cancellation charge or allocate the same payment twice. */
+export function remainingCancellationPayment(rows: TravellerBillingRow[], bookingPaid: number): number {
+  const paid = money(bookingPaid, "recorded payment");
+  const alreadyRetained = rows.reduce((sum,row) => sum + (row.cancellation ? money(Number(row.cancellation.fee), "previous cancellation amount") : 0), 0);
+  return money(Math.max(0, paid - alreadyRetained), "unallocated payment");
+}
+
+export function cancelTravellerRetainingPaid(rows: TravellerBillingRow[], slot: number, bookingPaid: number, confirmedPersonPaid: number | null, reasonInput: string, cancelledAt: string, actorId?: string) {
+  const previous = calculateBookingBilling({ rows, travellerCount: rows.length, paidAmount: bookingPaid });
+  const target = previous.rows.find(row => row.slot === slot);
+  if (!target || target.cancellation) throw new Error("Traveller is missing or already cancelled.");
+  const reason = String(reasonInput || "").trim().slice(0, 250);
+  if (!reason) throw new Error("Enter a cancellation reason.");
+  const remaining = remainingCancellationPayment(rows, bookingPaid);
+  if (rows.length > 1 && confirmedPersonPaid == null) throw new Error("Confirm the actual payment belonging to this person.");
+  const retainedPaid = rows.length === 1 ? remaining : money(Number(confirmedPersonPaid), "actual individual payment");
+  if (retainedPaid > remaining) throw new Error("Individual payment exceeds the remaining recorded booking payments.");
+  return rows.map(row => row.slot === slot ? {
+    ...row, cancellation: { fee: retainedPaid, retainedPaid, reason, previousPayable: target.totalPayable, cancelledAt, actorId },
+  } : row);
 }

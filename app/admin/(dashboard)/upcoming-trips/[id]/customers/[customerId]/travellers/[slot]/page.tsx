@@ -39,7 +39,7 @@ export default async function IndividualTravellerPage({ params }: {
       </header>
       <section className="rounded-2xl border border-[#E8ECF3] bg-white p-4">
         <h2 className="font-bold text-[#0B1026]">Cancellation</h2>
-        {person.cancellation ? <div className="mt-2 text-sm space-y-1"><p className="font-bold text-red-700">Cancelled</p><p>Cancellation fee: ₹{person.cancellation.fee.toLocaleString("en-IN")}</p><p>Reason: {person.cancellation.reason}</p></div> :
+        {person.cancellation ? <div className="mt-2 text-sm space-y-1"><p className="font-bold text-red-700">Cancelled</p><p>{person.cancellation.retainedPaid == null ? "Legacy cancellation fee" : "Received payment retained"}: ₹{person.cancellation.fee.toLocaleString("en-IN")}</p><p>Reason: {person.cancellation.reason}</p></div> :
           <Link href={`/admin/upcoming-trips/${id}/cancellations?booking=${customerId}&slot=${selectedSlot}`} className="mt-2 inline-block rounded-xl border border-red-200 px-4 py-2 text-sm font-bold text-red-700">Cancel This Person</Link>}
       </section>
       {!person.cancellation && <TravellerBillingEditor key={`${customerId}:${selectedSlot}:${booking.billingRevision ?? 0}`}
