@@ -14,6 +14,14 @@ export interface TravellerExtraCharge {
   complimentary?: boolean;
 }
 
+export interface TravellerCancellation {
+  fee: number;
+  previousPayable: number;
+  reason: string;
+  cancelledAt: string;
+  actorId?: string;
+}
+
 export interface TravellerBillingRow {
   slot: number;
   name: string;
@@ -28,6 +36,7 @@ export interface TravellerBillingRow {
   priceAdjustmentAmount?: number | null;
   extras: TravellerExtraCharge[];
   reason?: string;
+  cancellation?: TravellerCancellation | null;
 }
 
 export interface BookingBillingInput {
@@ -116,7 +125,7 @@ export function calculateBookingBilling(input: BookingBillingInput) {
     throw new Error("Provide one billing row for each traveller.");
   }
   const paid = money(Number(input.paidAmount), "amount already paid");
-  let packageListTotal = 0, packagePayable = 0, extrasListTotal = 0, extrasPayable = 0;
+  let packageListTotal = 0, packagePayable = 0, extrasListTotal = 0, extrasPayable = 0, cancellationFeeTotal = 0, cancellationListTotal = 0;
   const rows = input.rows.map((row, index) => {
     if (row.slot !== index + 1 || !benefits.includes(row.benefit))
       throw new Error(`Invalid billing settings for traveller ${index + 1}.`);
@@ -168,7 +177,18 @@ export function calculateBookingBilling(input: BookingBillingInput) {
       throw new Error("Additional charge IDs must be unique per traveller.");
 
     const extraList = money(extras.reduce((sum, extra) => sum + extra.amount, 0), "extras total");
-    const extraDue = money(extras.reduce((sum, extra) => sum + extra.charged, 0), "extras payable");
+    let extraDue = money(extras.reduce((sum, extra) => sum + extra.charged, 0), "extras payable");
+    const cancellation = row.cancellation ?? null;
+    if (cancellation) {
+      const fee = money(Number(cancellation.fee), "cancellation fee");
+      if (fee > money(Number(cancellation.previousPayable), "previous payable") || !cancellation.reason?.trim())
+        throw new Error("Invalid cancellation details.");
+      cancellationFeeTotal += fee;
+      cancellationListTotal += baseFare + extraList;
+      payable = fee;
+      extraDue = 0;
+      extras.forEach(extra => { extra.charged = 0; });
+    }
     packageListTotal += baseFare;
     packagePayable += payable;
     extrasListTotal += extraList;
@@ -179,6 +199,7 @@ export function calculateBookingBilling(input: BookingBillingInput) {
       baseFare, includedTicketValue: ticketValue,
       customPackageAmount: row.customPackageAmount ?? null,
       priceAdjustmentAmount,
+      cancellation,
       extras,
       reason,
       packagePayable: payable, extraPayable: extraDue,
@@ -194,9 +215,33 @@ export function calculateBookingBilling(input: BookingBillingInput) {
     packagePayable: money(packagePayable, "package payable"),
     extrasListTotal: money(extrasListTotal, "additional charges"),
     extrasPayable: money(extrasPayable, "additional payable"),
-    discountAmount: money(Math.max(0, packageListTotal + extrasListTotal - totalAmount), "complimentary discount"),
+    discountAmount: money(Math.max(0, packageListTotal + extrasListTotal - cancellationListTotal - (totalAmount - cancellationFeeTotal)), "complimentary discount"),
+    cancellationFeeTotal: money(cancellationFeeTotal, "cancellation fees"),
     totalAmount, paidAmount: paid, balanceAmount, creditAmount,
     paymentStatus: totalAmount === 0 && paid === 0 ? "Free" :
       paid >= totalAmount ? "Paid" : paid > 0 ? "Partially Paid" : "Pending",
   };
+}
+
+/** Keep all billing slots for history, but never count cancelled people as seats. */
+export function activeTravellerCount(booking: {
+  bookingStatus?: string; status?: string; travellerCount?: number; numberOfTravellers?: number;
+  billingRows?: TravellerBillingRow[];
+}): number {
+  if (String(booking.bookingStatus || booking.status || "").toUpperCase() === "CANCELLED") return 0;
+  const count = Math.max(1, Number(booking.travellerCount || booking.numberOfTravellers) || 1);
+  return Math.max(0, count - (Array.isArray(booking.billingRows) ? booking.billingRows.filter(row => row.cancellation).length : 0));
+}
+
+export function cancelTravellerRow(rows: TravellerBillingRow[], slot: number, feeInput: number, reasonInput: string, cancelledAt: string, actorId?: string) {
+  const previous = calculateBookingBilling({ rows, travellerCount: rows.length, paidAmount: 0 });
+  const target = previous.rows.find(row => row.slot === slot);
+  if (!target || target.cancellation) throw new Error("Traveller is missing or already cancelled.");
+  const fee = money(feeInput, "cancellation fee");
+  const reason = String(reasonInput || "").trim().slice(0, 250);
+  if (!reason) throw new Error("Enter a cancellation reason.");
+  if (fee > target.totalPayable) throw new Error("Cancellation fee cannot exceed this person's current payable price.");
+  return rows.map(row => row.slot === slot ? {
+    ...row, cancellation: { fee, reason, previousPayable: target.totalPayable, cancelledAt, actorId },
+  } : row);
 }

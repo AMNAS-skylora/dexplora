@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { activeTravellerCount } from "@/lib/traveller-billing";
 import { formatDate, formatPrice } from "@/lib/utils";
 import Link from "next/link";
 import { updateReviewStatus, getArchiveStatusSummary } from "@/actions";
@@ -86,7 +87,7 @@ export default async function AdminDashboardPage() {
     0
   );
   const totalBaseExpense = activeFinanceBookings.reduce((sum: number, booking: any) => {
-    const travellers = Number(booking.travellerCount) || 1;
+    const travellers = activeTravellerCount(booking);
     return sum + (packageExpenseMap.get(booking.packageId) || 0) * travellers;
   }, 0);
   const totalExtraExpense = (expenseLedger || []).reduce(

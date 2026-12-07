@@ -34,9 +34,11 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
     const previousRows = getBookingBillingRows(booking, fallbackFare);
     // Preserve the original booked rate; adjustments must not rewrite its snapshot.
     const selected = rows[0];
-    if (!previousRows.some(row => row.slot === selectedSlot)) return { error: "Traveller not found." };
+    const original = previousRows.find(row => row.slot === selectedSlot);
+    if (!original) return { error: "Traveller not found." };
+    if (original.cancellation || String(booking.bookingStatus || booking.status || '').toUpperCase() === 'CANCELLED') return { error: 'Cancelled travellers cannot be repriced.' };
     rows = previousRows.map(row => row.slot === selectedSlot
-      ? { ...selected, slot: row.slot, baseFare: row.baseFare }
+      ? { ...selected, slot: row.slot, baseFare: row.baseFare, cancellation: row.cancellation ?? null }
       : row);
     const bill = calculateBookingBilling({
       rows, travellerCount: Number(booking.travellerCount) || 1, paidAmount,
@@ -59,6 +61,7 @@ export async function saveTravellerBilling(bookingId: string, rows: TravellerBil
         paidAmount: previousPaid === undefined ? { $exists: false } : previousPaid,
         travellerCount: booking.travellerCount,
         billingRevision: booking.billingRevision === undefined ? { $exists: false } : booking.billingRevision,
+        updatedAt: booking.updatedAt === undefined ? { $exists: false } : booking.updatedAt,
       },
       {
         $set: {

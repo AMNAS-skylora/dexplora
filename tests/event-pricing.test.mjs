@@ -33,3 +33,18 @@ test("individual increase and decrease preserve original fare and payment", () =
   assert.throws(() => calculateBookingBilling({ rows: [{ ...rows[0], reason: "" }], travellerCount: 1, paidAmount: 0 }), /reason/);
   assert.throws(() => calculateBookingBilling({ rows: [{ ...rows[0], priceAdjustmentAmount: 10500 }], travellerCount: 1, paidAmount: 0 }), /cannot exceed/);
 });
+
+import { cancelTravellerRow, activeTravellerCount } from "../src/lib/traveller-billing.ts";
+test("cancel only one traveller, retain fee and payments, release one seat", () => {
+  const rows = createInitialBillingRows(2, 10499, ["A", "B"]);
+  const cancelled = cancelTravellerRow(rows, 1, 500, "Unable to travel", "2026-12-07T00:00:00Z");
+  const bill = calculateBookingBilling({ rows: cancelled, travellerCount: 2, paidAmount: 12000 });
+  assert.equal(bill.rows[0].totalPayable, 500);
+  assert.equal(bill.rows[1].totalPayable, 10499);
+  assert.equal(bill.totalAmount, 10999);
+  assert.equal(bill.creditAmount, 1001);
+  assert.equal(bill.cancellationFeeTotal, 500);
+  assert.equal(activeTravellerCount({ travellerCount: 2, billingRows: bill.rows }), 1);
+  assert.throws(() => cancelTravellerRow(cancelled, 1, 0, "Again", ""), /already cancelled/);
+  assert.throws(() => cancelTravellerRow(rows, 1, 10500, "Too much", ""), /cannot exceed/);
+});

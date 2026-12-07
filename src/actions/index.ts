@@ -7,7 +7,7 @@ import { notifyBookingEvent } from "@/lib/email/booking-notifications";
 import { buildPackageEmbeddedRelations } from "@/lib/package-relations";
 import { validatePriceCards, type PriceCard } from "@/lib/package-price-cards";
 import { parseCancellationCharges, validateCancellationSettings } from "@/lib/cancellation-policy";
-import { calculateBookingBilling, createInitialBillingRows, getBookingBillingRows, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
+import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, getBookingBillingRows, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
 import { setAdminSessionCookie, clearAdminSessionCookie, getAdminSession } from "@/lib/auth";
 import { generateBookingRef, slugify } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
@@ -678,7 +678,7 @@ export async function updateTripBatch(id: string, data: Partial<TripBatchInputDa
     const allBookings = await db.booking.findMany({ where: { tripBatchId: id } });
     const bookedSeats = allBookings
       .filter((b: any) => String(b.bookingStatus || b.status || "").toUpperCase() !== "CANCELLED")
-      .reduce((sum: number, b: any) => sum + Math.max(1, Number(b.travellerCount) || 1), 0);
+      .reduce((sum: number, b: any) => sum + activeTravellerCount(b), 0);
 
     const packageId = data.packageId || existing.packageId;
     if (packageId !== existing.packageId && allBookings.length > 0) {
@@ -953,9 +953,12 @@ export async function updateBatchBooking(id: string, data: Partial<BookingInputD
     const otherBookings = await db.booking.findMany({ where: { tripBatchId: existing.tripBatchId } });
     const otherBookedSeats = otherBookings
       .filter((bk: any) => bk.id !== id && String(bk.bookingStatus || bk.status || "").toUpperCase() !== "CANCELLED")
-      .reduce((sum: number, bk: any) => sum + Math.max(1, Number(bk.travellerCount) || 1), 0);
+      .reduce((sum: number, bk: any) => sum + activeTravellerCount(bk), 0);
     const nextBookingStatus = String(data.bookingStatus || existing.bookingStatus || existing.status || "Confirmed").toUpperCase();
-    const requiredSeats = nextBookingStatus === "CANCELLED" ? 0 : travellerCount;
+    const cancelledSlots = Array.isArray(existing.billingRows) ? existing.billingRows.filter((row: any) => row.cancellation).length : 0;
+    if (cancelledSlots && (travellerCount !== Number(existing.travellerCount) || nextBookingStatus !== String(existing.bookingStatus || existing.status || "").toUpperCase()))
+      return { error: "This booking has individual cancellations. Do not change its group size or status." };
+    const requiredSeats = nextBookingStatus === "CANCELLED" ? 0 : travellerCount - cancelledSlots;
     if (otherBookedSeats + requiredSeats > Number(batch.totalSeats)) {
       return { error: "This departure does not have enough free seats for the requested traveller count." };
     }
@@ -1023,7 +1026,7 @@ export async function updateBatchBooking(id: string, data: Partial<BookingInputD
         const allBookings = await db.booking.findMany({ where: { tripBatchId: existing.tripBatchId } });
         const totalBookedSeats = allBookings
           .filter((b: any) => b.bookingStatus !== "Cancelled" && b.status !== "CANCELLED")
-          .reduce((sum: number, b: any) => sum + (b.travellerCount || 1), 0);
+          .reduce((sum: number, b: any) => sum + activeTravellerCount(b), 0);
 
         const availableSeats = Math.max(0, batch.totalSeats - totalBookedSeats);
         const newBatchStatus = ["CANCELLED", "COMPLETED"].includes(String(batch.status))
@@ -1091,16 +1094,17 @@ export async function addPaymentToBooking(
     const balanceAmount = Math.max(0, Math.round((totalAmount - totalPaid) * 100) / 100);
     const paymentStatus = totalPaid >= totalAmount ? "Paid" : "Partially Paid";
 
-    const updated = await db.booking.update({
-      where: { id: bookingId },
-      data: {
-        payments: updatedPayments,
-        paidAmount: totalPaid,
-        balanceAmount,
-        creditAmount: Math.max(0, totalPaid - totalAmount),
-        paymentStatus,
-      },
-    });
+    const paymentUpdate = await getDb().collection("Booking").updateOne({
+      _id: new ObjectId(bookingId),
+      updatedAt: booking.updatedAt === undefined ? { $exists: false } : booking.updatedAt,
+      billingRevision: booking.billingRevision === undefined ? { $exists: false } : booking.billingRevision,
+      paidAmount: booking.paidAmount === undefined ? { $exists: false } : booking.paidAmount,
+    }, { $set: {
+      payments: updatedPayments, paidAmount: totalPaid, balanceAmount,
+      creditAmount: Math.max(0, totalPaid - totalAmount), paymentStatus, updatedAt: new Date(),
+    } });
+    if (!paymentUpdate.matchedCount) return { error: "Booking changed. Reload before recording payment." };
+    const updated = await db.booking.findUnique({ where: { id: bookingId } });
 
     if (Number(newPayment.amount) > 0 && booking.tripBatchId) {
       const trip = await db.tripBatch.findUnique({
@@ -1129,6 +1133,7 @@ export async function deleteBatchBooking(id: string) {
 
   try {
     const booking = await db.booking.findUnique({ where: { id } });
+    if (Array.isArray(booking?.billingRows) && booking.billingRows.some((row: any) => row.cancellation)) return { error: "Keep bookings with cancellation records for financial reconciliation." };
     await db.booking.delete({ where: { id } });
 
     if (booking?.tripBatchId) {
@@ -1137,7 +1142,7 @@ export async function deleteBatchBooking(id: string) {
         const allBookings = await db.booking.findMany({ where: { tripBatchId: booking.tripBatchId } });
         const totalBookedSeats = allBookings
           .filter((b: any) => b.bookingStatus !== "Cancelled" && b.status !== "CANCELLED")
-          .reduce((sum: number, b: any) => sum + (b.travellerCount || 1), 0);
+          .reduce((sum: number, b: any) => sum + activeTravellerCount(b), 0);
 
         const availableSeats = Math.max(0, batch.totalSeats - totalBookedSeats);
         const newBatchStatus = availableSeats === 0 ? "SOLD_OUT" : (availableSeats <= 5 ? "FILLING_FAST" : "OPEN");
@@ -1196,9 +1201,9 @@ export async function addTravellerToBookingList(
     const previousBookings = await db.booking.findMany({ where: { tripBatchId: booking.tripBatchId } });
     const others = previousBookings
       .filter((other: any) => other.id !== bookingId && String(other.bookingStatus || other.status || "").toUpperCase() !== "CANCELLED")
-      .reduce((sum: number, other: any) => sum + Math.max(1, Number(other.travellerCount) || 1), 0);
+      .reduce((sum: number, other: any) => sum + activeTravellerCount(other), 0);
     if (String(booking.bookingStatus || booking.status).toUpperCase() !== "CANCELLED" &&
-        others + newTravellerCount > Number(batch.totalSeats || 0)) {
+        others + newTravellerCount - (Array.isArray(booking.billingRows) ? booking.billingRows.filter((row: any) => row.cancellation).length : 0) > Number(batch.totalSeats || 0)) {
       return { error: "This departure does not have enough seats for another traveller." };
     }
     const base = Number(booking.unitPrice) || Number(batch.priceOverride ?? batch.package?.price ?? 0);
@@ -1232,7 +1237,7 @@ export async function addTravellerToBookingList(
         const allBookings = await db.booking.findMany({ where: { tripBatchId: booking.tripBatchId } });
         const totalBookedSeats = allBookings
           .filter((b: any) => String(b.bookingStatus || b.status || "").toUpperCase() !== "CANCELLED")
-          .reduce((sum: number, b: any) => sum + (b.travellerCount || 1), 0);
+          .reduce((sum: number, b: any) => sum + activeTravellerCount(b), 0);
 
         const availableSeats = Math.max(0, batch.totalSeats - totalBookedSeats);
         const newBatchStatus = availableSeats === 0 ? "SOLD_OUT" : (availableSeats <= 5 ? "FILLING_FAST" : "OPEN");

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatDate, formatPrice, getWhatsAppLink } from "@/lib/utils";
-import { calculateBookingBilling, createInitialBillingRows, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
+import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, type TravellerBillingRow, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
 
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -70,6 +70,8 @@ interface BookingRecord {
   emergencyName?: string | null;
   emergencyPhone?: string | null;
   travellerCount: number;
+  billingRows?: TravellerBillingRow[];
+  creditAmount?: number;
   totalAmount: number;
   paidAmount: number;
   balanceAmount: number;
@@ -224,7 +226,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
 
   // Calculate Aggregates
   const confirmedBookings = batch.bookings.filter((b) => b.bookingStatus !== "Cancelled" && b.bookingStatus !== "CANCELLED");
-  const totalBookedSeats = confirmedBookings.reduce((sum, b) => sum + (b.travellerCount || 1), 0);
+  const totalBookedSeats = confirmedBookings.reduce((sum, b) => sum + activeTravellerCount(b), 0);
   const totalRevenue = confirmedBookings.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
   const totalCollected = confirmedBookings.reduce((sum, b) => sum + (Number(b.paidAmount) || 0), 0);
   const receiverTotals = confirmedBookings.reduce(
@@ -243,7 +245,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
   const extraExpense = (batch.eventExpenses || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const totalExpense = baseExpense + extraExpense;
   const estimatedProfit = totalRevenue - totalExpense;
-  const totalPending = Math.max(0, totalRevenue - totalCollected);
+  const totalPending = confirmedBookings.reduce((sum,b) => sum + Math.max(0, Number(b.balanceAmount)||0),0);
   const availableSeats = Math.max(0, batch.totalSeats - totalBookedSeats);
 
   const handleOpenAddModal = () => {
@@ -675,6 +677,11 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
         </div>
       )}
 
+      <section className="rounded-3xl border border-[#E8ECF3] bg-white p-5 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+        <div><h2 className="text-base font-extrabold text-[#0B1026]">Traveller Cancellations</h2>
+        <p className="text-xs text-gray-500 mt-1">Search and select a person, reset their payable price to a cancellation fee, and view cancellation records.</p></div>
+        <Link href={`/admin/upcoming-trips/${batch.id}/cancellations`} className="rounded-xl bg-[#3478F6] px-4 py-3 text-center text-sm font-bold text-white">Manage Cancellations</Link>
+      </section>
       {/* Participant Manifest Controls */}
       <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E8ECF3] shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

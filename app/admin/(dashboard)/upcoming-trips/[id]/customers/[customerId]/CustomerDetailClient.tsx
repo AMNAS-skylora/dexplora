@@ -284,6 +284,7 @@ export function CustomerDetailClient({ event, customer }: CustomerDetailClientPr
               <div className="min-w-0">
                 <p className="text-[11px] font-bold text-[#3478F6]">Person {row.slot}</p>
                 <p className="break-words font-extrabold text-sm text-[#0B1026]">{row.name}</p>
+                {row.cancellation && <p className="text-xs font-bold text-red-600">Cancelled</p>}
                 <p className="mt-1 text-xs font-semibold text-gray-600">Payable: {formatPrice(individualBill?.rows[row.slot - 1]?.totalPayable ?? row.baseFare)}</p>
               </div>
               <span className="shrink-0 rounded-xl bg-[#3478F6] px-3 py-2 text-xs font-bold text-white">Open Profile ›</span>

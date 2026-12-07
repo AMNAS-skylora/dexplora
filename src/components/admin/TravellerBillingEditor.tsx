@@ -264,6 +264,7 @@ export function TravellerBillingEditor({
           <h3 className="flex items-center gap-2 font-bold text-[#0B1026]"><CreditCard className="h-4 w-4" /> Booking Summary</h3>
           <div className="flex justify-between"><span>Package Charges</span><strong>{money(bill.packagePayable)}</strong></div>
           <div className="flex justify-between"><span>Additional Charges</span><strong>{money(bill.extrasPayable)}</strong></div>
+          {bill.cancellationFeeTotal > 0 && <div className="flex justify-between text-red-700"><span>Cancellation Fees (included above)</span><strong>{money(bill.cancellationFeeTotal)}</strong></div>}
           <div className="flex justify-between"><span>Free / Discounted Value</span><strong>{money(bill.discountAmount)}</strong></div>
           <div className="flex justify-between border-t border-[#DBE6FF] pt-2 font-extrabold text-[#0B1026]"><span>Group Booking Total</span><span>{money(bill.totalAmount)}</span></div>
           <div className="flex justify-between"><span>Already Paid (unchanged)</span><strong>{money(bill.paidAmount)}</strong></div>

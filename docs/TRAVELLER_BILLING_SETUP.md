@@ -55,3 +55,7 @@ The public package defaults to the latest-created non-cancelled, non-completed e
 ### Open an individual profile (mobile or desktop)
 
 Event Manifest → View Profile → Individual Traveller Profiles → Open Profile. Each reserved person has their own route and only that person's billing controls are editable. Save This Person updates just the selected billing slot on the server and recomputes the group balance without changing payments or other persons' fares. Unnamed reserved slots remain accessible and can be named in their profile. The shared package and event rates are never edited here.
+
+## Individual cancellations
+
+Event → Manage Cancellations, or Individual Profile → Cancel This Person. Search by name, booking reference or phone and select a person. Enter a manually approved cancellation fee (including zero), and a reason. The individual's former payable amount is retained in history; only the fee remains payable. Other persons and group payment records are untouched. The system releases one seat per cancellation and computes the group balance or credit. Credit is not an actual refund; confirm payment ownership and settle externally. Individual cancellation records are retained even if all people in the booking cancel; the booking remains a financial ledger with zero active seats. Public cancellation policy is unchanged; staff must verify any fee exception before recording it.
