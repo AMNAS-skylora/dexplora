@@ -3,7 +3,7 @@
  * Base fare is a snapshot taken at booking time, NOT the latest package rate.
  * Extra charges are independently chargeable and may be waived individually.
  */
-export type TravellerBenefit = "STANDARD" | "FULL_FREE" | "PACKAGE_FREE" | "TICKET_FREE" | "CUSTOM";
+export type TravellerBenefit = "STANDARD" | "FULL_FREE" | "PACKAGE_FREE" | "TICKET_FREE" | "CUSTOM" | "PRICE_INCREASE" | "PRICE_DECREASE";
 export type ChargeCategory = "AC_UPGRADE" | "TICKET" | "VISA" | "ACCOMMODATION" | "TRANSPORT" | "OTHER";
 
 export interface TravellerExtraCharge {
@@ -24,6 +24,8 @@ export interface TravellerBillingRow {
   includedTicketValue: number;
   /** Traveller's negotiated base package charge when benefit=CUSTOM. */
   customPackageAmount?: number | null;
+  /** Positive difference from the original fare, only for explicit adjustment modes. */
+  priceAdjustmentAmount?: number | null;
   extras: TravellerExtraCharge[];
   reason?: string;
 }
@@ -34,7 +36,7 @@ export interface BookingBillingInput {
   paidAmount: number;
 }
 
-const benefits: TravellerBenefit[] = ["STANDARD", "FULL_FREE", "PACKAGE_FREE", "TICKET_FREE", "CUSTOM"];
+const benefits: TravellerBenefit[] = ["STANDARD", "FULL_FREE", "PACKAGE_FREE", "TICKET_FREE", "CUSTOM", "PRICE_INCREASE", "PRICE_DECREASE"];
 const categories: ChargeCategory[] = ["AC_UPGRADE", "TICKET", "VISA", "ACCOMMODATION", "TRANSPORT", "OTHER"];
 const money = (n: number, name: string) => {
   if (!Number.isFinite(n) || n < 0 || n > 100000000) throw new Error(`Enter a valid non-negative ${name}.`);
@@ -125,6 +127,8 @@ export function calculateBookingBilling(input: BookingBillingInput) {
     if (ticketValue > baseFare) throw new Error("Included ticket value cannot exceed package fare.");
 
     let payable = baseFare;
+    let priceAdjustmentAmount: number | null = null;
+    const reason = String(row.reason || "").trim().slice(0, 250);
     switch (row.benefit) {
       case "FULL_FREE":
       case "PACKAGE_FREE":
@@ -135,6 +139,15 @@ export function calculateBookingBilling(input: BookingBillingInput) {
       case "CUSTOM":
         if (row.customPackageAmount == null) throw new Error("Enter the custom package charge.");
         payable = money(Number(row.customPackageAmount), "custom package charge"); break;
+      case "PRICE_INCREASE":
+      case "PRICE_DECREASE":
+        priceAdjustmentAmount = money(Number(row.priceAdjustmentAmount ?? 0), "price adjustment");
+        if (priceAdjustmentAmount <= 0) throw new Error(`Enter a positive price adjustment for ${name}.`);
+        if (!reason) throw new Error(`Enter a price adjustment reason for ${name}.`);
+        if (row.benefit === "PRICE_DECREASE" && priceAdjustmentAmount > baseFare)
+          throw new Error(`The discount for ${name} cannot exceed the original fare.`);
+        payable = money(baseFare + (row.benefit === "PRICE_INCREASE" ? priceAdjustmentAmount : -priceAdjustmentAmount), "adjusted package charge");
+        break;
     }
 
     const extras = (row.extras || []).map((extra, extraIndex) => {
@@ -165,8 +178,9 @@ export function calculateBookingBilling(input: BookingBillingInput) {
       travelClass: ["SEATER", "SLEEPER", "AC", "OTHER"].includes(String(row.travelClass)) ? row.travelClass : "SLEEPER",
       baseFare, includedTicketValue: ticketValue,
       customPackageAmount: row.customPackageAmount ?? null,
+      priceAdjustmentAmount,
       extras,
-      reason: String(row.reason || "").trim().slice(0, 250),
+      reason,
       packagePayable: payable, extraPayable: extraDue,
       totalPayable: money(payable + extraDue, "traveller total"),
     };

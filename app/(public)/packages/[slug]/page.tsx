@@ -9,6 +9,7 @@ import { CancellationPolicySection } from "@/components/public/CancellationPolic
 import { PackagePriceChart } from "@/components/public/PackagePriceChart";
 import { resolveCancellationPolicy } from "@/lib/cancellation-policy";
 import { ItineraryTimeline } from "@/components/public/ItineraryTimeline";
+import { selectPackageDeparture } from "@/lib/departure-rules";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -121,10 +122,7 @@ export default async function PackageDetailPage({ params, searchParams }: Packag
         inclusions: { orderBy: { displayOrder: "asc" } },
         exclusions: { orderBy: { displayOrder: "asc" } },
         faqs: { orderBy: { displayOrder: "asc" } },
-        batches: {
-          where: { startDate: { gte: new Date() } },
-          orderBy: { startDate: "asc" },
-        },
+        batches: true,
       },
     });
   } catch (error) {
@@ -175,10 +173,8 @@ export default async function PackageDetailPage({ params, searchParams }: Packag
   const exclusions = Array.isArray(pkg.exclusions) ? pkg.exclusions : [];
   const faqs = Array.isArray(pkg.faqs) ? pkg.faqs : [];
 
-  const nextBatch = [...batches]
-    .filter((batch: any) => new Date(batch.startDate).getTime() >= Date.now() && batch.status !== "CANCELLED")
-    .sort((a: any, b: any) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())[0] ?? null;
-  const itineraryDeparture = batches.find((batch: any) => batch.id === initialDepartureId) ?? nextBatch;
+  const nextBatch = selectPackageDeparture<any>(batches, initialDepartureId);
+  const itineraryDeparture = nextBatch;
   // Safe WhatsApp & Phone handling
   const cleanWhatsapp = (settings?.whatsapp_number ?? "").replace(/\D/g, "");
   const whatsappUrl = cleanWhatsapp
@@ -493,7 +489,8 @@ export default async function PackageDetailPage({ params, searchParams }: Packag
             duration={pkg.duration}
             startingPrice={pkg.price}
             batches={batches}
-            initialDepartureId={initialDepartureId}
+            defaultDepartureId={nextBatch?.id}
+            initialDepartureId={nextBatch?.id === initialDepartureId ? initialDepartureId : undefined}
             whatsappNumber={settings?.whatsapp_number}
           />
 

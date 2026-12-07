@@ -15,6 +15,7 @@ import {
 import { formatPrice, formatDate } from "@/lib/utils";
 import { openWhatsAppBooking } from "@/lib/whatsapp";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export interface PackageDepartureBatch {
   id: string;
@@ -37,6 +38,7 @@ interface PackageDeparturesCalendarProps {
   startingPrice?: number;
   batches: PackageDepartureBatch[];
   initialDepartureId?: string;
+  defaultDepartureId?: string;
   whatsappNumber?: string | null;
 }
 
@@ -90,9 +92,12 @@ export function PackageDeparturesCalendar({
   startingPrice = 0,
   batches = [],
   initialDepartureId,
+  defaultDepartureId,
   whatsappNumber,
 }: PackageDeparturesCalendarProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const scrolledToInitial = useRef(false);
 
   // Filter out past dates and cancelled/completed status
   const activeBatches = useMemo(() => {
@@ -133,10 +138,11 @@ export function PackageDeparturesCalendar({
     return activeBatches.find((b) => b.id === initialDepartureId) || null;
   }, [initialDepartureId, activeBatches]);
 
+  const defaultBatch = activeBatches.find((b) => b.id === defaultDepartureId) || null;
   // Initial month view
   const [currentDate, setCurrentDate] = useState(() => {
-    if (targetInitialBatch) {
-      return parseLocalDate(targetInitialBatch.startDate);
+    if (targetInitialBatch || defaultBatch) {
+      return parseLocalDate((targetInitialBatch || defaultBatch)!.startDate);
     }
     if (activeBatches.length > 0) {
       return parseLocalDate(activeBatches[0].startDate);
@@ -146,10 +152,17 @@ export function PackageDeparturesCalendar({
 
   // Selected batch for preview card below calendar
   const [selectedBatch, setSelectedBatch] = useState<PackageDepartureBatch | null>(() => {
-    if (targetInitialBatch) return targetInitialBatch;
+    if (targetInitialBatch || defaultBatch) return targetInitialBatch || defaultBatch;
     if (activeBatches.length > 0) return activeBatches[0];
     return null;
   });
+
+  function selectBatch(batch: PackageDepartureBatch) {
+    setSelectedBatch(batch);
+    const url = new URL(window.location.href);
+    url.searchParams.set("departure", batch.id);
+    router.replace(url.pathname + url.search + url.hash, { scroll: false });
+  }
 
   const sameDateBatches = useMemo(
     () => selectedBatch ? batchesByDateKey.get(getDateKey(selectedBatch.startDate)) || [] : [],
@@ -158,10 +171,13 @@ export function PackageDeparturesCalendar({
 
   // Auto-scroll to section if initialDepartureId was passed
   useEffect(() => {
+    if (scrolledToInitial.current) return;
+    scrolledToInitial.current = true;
     if (targetInitialBatch && containerRef.current) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         containerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 300);
+      return () => clearTimeout(timer);
     }
   }, [targetInitialBatch]);
 
@@ -386,7 +402,7 @@ export function PackageDeparturesCalendar({
                     disabled={!hasDeparture}
                     onClick={() => {
                       if (firstBatch) {
-                        setSelectedBatch(firstBatch);
+                        selectBatch(firstBatch);
                       }
                     }}
                     className={`relative w-full aspect-square rounded-xl border flex flex-col items-center justify-center transition-all duration-150 select-none outline-none ${
@@ -449,7 +465,7 @@ export function PackageDeparturesCalendar({
                   <button
                     key={batch.id}
                     type="button"
-                    onClick={() => setSelectedBatch(batch)}
+                    onClick={() => selectBatch(batch)}
                     aria-pressed={selectedBatch?.id === batch.id}
                     className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors ${
                       selectedBatch?.id === batch.id

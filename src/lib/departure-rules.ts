@@ -56,3 +56,25 @@ export function normalizeDepartureInput(input: {
 
   return { startDate, endDate, totalSeats, bookedSeats, availableSeats, priceOverride, effectivePrice, status };
 }
+
+/** Latest-created active event is the package default; an explicit valid event wins. */
+export function selectPackageDeparture<T extends {
+  id: string; startDate: string | Date; createdAt?: string | Date | null; status?: string | null;
+}>(batches: T[], requestedId?: string, now = new Date()): T | null {
+  // Departures are stored as UTC-midnight calendar dates for India.
+  const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  const time = (value?: string | Date | null) => value ? new Date(value).getTime() : NaN;
+  const active = batches.filter(batch => {
+    const start = time(batch.startDate);
+    return Number.isFinite(start) && new Date(start).toISOString().slice(0, 10) >= today &&
+      !["CANCELLED", "COMPLETED"].includes(String(batch.status || "").toUpperCase());
+  });
+  const requested = active.find(batch => batch.id === requestedId);
+  if (requested) return requested;
+  const created = (batch: T) => {
+    const timestamp = time(batch.createdAt);
+    return Number.isFinite(timestamp) ? timestamp : 0;
+  };
+  return active.sort((a, b) => created(b) - created(a) ||
+    time(b.startDate) - time(a.startDate) || b.id.localeCompare(a.id))[0] ?? null;
+}

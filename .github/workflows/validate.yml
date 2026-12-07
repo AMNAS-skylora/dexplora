@@ -25,6 +25,8 @@ jobs:
         # Current lockfile has historical transitive version drift; npm install
         # resolves dependencies until the lockfile is regenerated in a separate change.
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Test departure selection and traveller pricing
+        run: node --experimental-strip-types --test tests/event-pricing.test.mjs
       - name: Validate TypeScript
         run: npx tsc --noEmit
       - name: Production build check

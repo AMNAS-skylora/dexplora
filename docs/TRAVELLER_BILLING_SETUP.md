@@ -43,3 +43,11 @@ Customer totals, balance and payment status are saved in MongoDB with `billingRo
 - An admin-created enquiry is not a confirmed booking and does not consume seats.
 - Live production deployment and real-MongoDB end-to-end checks are separate from GitHub commits. Check Vercel build limits and deployment status before calling this fully live.
 - Refund processing, supplier ticket expenses and automatic payment collection require separate reconciliation workflows.
+
+## Individual price increase / decrease
+
+On the existing customer page, choose Increase Package Price or Decrease Package Price for each traveller separately, enter the positive difference from their original fare and a required reason. For example, a ₹10,499 original rate less ₹1,500 for a traveller joining directly in Delhi is ₹8,999; another traveller with a ₹2,000 increase pays ₹12,499. The original fare remains unchanged. The server validates the difference and reason, recalculates booking totals/balance/credit, and retains existing payments. A new or changed custom package charge also requires a reason. Previous custom rows remain compatible.
+
+## Package itinerary dates
+
+The public package defaults to the latest-created non-cancelled, non-completed event whose departure date is today or later (India calendar date). A valid explicitly selected departure overrides the default. All itinerary day dates use that event's start date; no active event means no itinerary dates. Calendar selection updates the package departure query.

@@ -19,7 +19,9 @@ const benefits: Array<{ value: TravellerBenefit; label: string }> = [
   { value: "FULL_FREE", label: "Fully Complimentary — Package & Extras Free" },
   { value: "PACKAGE_FREE", label: "Package Free — Extras Charged Separately" },
   { value: "TICKET_FREE", label: "Included Sleeper Ticket Free" },
-  { value: "CUSTOM", label: "Custom / Discounted Package Amount" },
+  { value: "PRICE_INCREASE", label: "Increase Package Price (+₹)" },
+  { value: "PRICE_DECREASE", label: "Decrease Package Price (−₹)" },
+  { value: "CUSTOM", label: "Custom Package Amount (legacy / negotiated)" },
 ];
 const categories: Array<{ value: TravellerExtraCharge["category"]; label: string }> = [
   { value: "AC_UPGRADE", label: "Sleeper → AC Upgrade" },
@@ -98,10 +100,10 @@ export function TravellerBillingEditor({
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-[#0B1026]">
           <Gift className="h-5 w-5 text-[#3478F6]" />
-          <h2 className="text-lg font-extrabold">Traveller Billing & Free Services</h2>
+          <h2 className="text-lg font-extrabold">Traveller Billing & Price Adjustments</h2>
         </div>
         <p className="text-xs sm:text-sm text-[#667085]">
-          Set free packages, free tickets, individual discounts, AC upgrades and other charges for every traveller.
+          Increase or decrease each traveller’s package price with a reason, or set free services and extras.
           The rate already booked is preserved, even if the package price changes later.
         </p>
       </div>
@@ -128,7 +130,7 @@ export function TravellerBillingEditor({
                     className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm" />
                 </label>
                 <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
-                  Package / Complimentary Type
+                  Package Price / Complimentary Type
                   <select value={row.benefit}
                     onChange={(event) => changeRow(row.slot, { benefit: event.target.value as TravellerBenefit })}
                     className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm">
@@ -159,6 +161,19 @@ export function TravellerBillingEditor({
                     <span className="block text-[11px] text-[#667085]">Only the included ticket portion is discounted, not the whole package.</span>
                   </label>
                 )}
+                {(row.benefit === "PRICE_INCREASE" || row.benefit === "PRICE_DECREASE") && (
+                  <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
+                    {row.benefit === "PRICE_INCREASE" ? "Increase amount (+₹)" : "Decrease amount (−₹)"}
+                    <input type="number" min="0.01" step="0.01"
+                      max={row.benefit === "PRICE_DECREASE" ? row.baseFare : undefined}
+                      value={row.priceAdjustmentAmount ?? ""}
+                      onChange={(event) => changeRow(row.slot, {
+                        priceAdjustmentAmount: event.target.value === "" ? null : Number(event.target.value),
+                      })}
+                      className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm" />
+                    <span className="block text-[11px] text-[#667085]">Amount to add to or subtract from the original fare, not the final price.</span>
+                  </label>
+                )}
                 {row.benefit === "CUSTOM" && (
                   <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
                     Custom package charge (₹)
@@ -171,10 +186,10 @@ export function TravellerBillingEditor({
                 )}
                 {row.benefit !== "STANDARD" && (
                   <label className="space-y-1 text-xs font-semibold text-[#0B1026] sm:col-span-2">
-                    Complimentary reason / internal notes
+                    {row.benefit === "PRICE_INCREASE" || row.benefit === "PRICE_DECREASE" ? "Price adjustment reason (required)" : "Reason / internal notes"}
                     <input value={row.reason || ""}
                       onChange={(event) => changeRow(row.slot, { reason: event.target.value })}
-                      placeholder="e.g. special guest, sponsor, complimentary sleeper ticket"
+                      placeholder="e.g. joins from Delhi, no Kerala train ticket, upgraded service"
                       className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm" />
                   </label>
                 )}
@@ -230,6 +245,7 @@ export function TravellerBillingEditor({
               {preview && (
                 <div className="flex flex-wrap justify-between gap-2 border-t border-[#DCE5F4] pt-3 text-xs font-semibold">
                   <span>Package: {money(preview.packagePayable)}</span>
+                  {preview.packagePayable !== row.baseFare && <span className={preview.packagePayable > row.baseFare ? "text-amber-700" : "text-emerald-700"}>{preview.packagePayable > row.baseFare ? "+" : "−"}{money(Math.abs(preview.packagePayable - row.baseFare))} vs original fare</span>}
                   <span>Extras: {money(preview.extraPayable)}</span>
                   <span className="font-extrabold text-[#3478F6]">Payable: {money(preview.totalPayable)}</span>
                 </div>
