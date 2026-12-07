@@ -17,6 +17,7 @@ import {
   Mail,
   Settings,
   WalletCards,
+  XCircle,
   LogOut,
   X,
   ExternalLink,
@@ -49,10 +50,12 @@ export function MobileBottomNav() {
     { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
     { name: "Packages", href: "/admin/packages", icon: Package },
     { name: "Trips", href: "/admin/upcoming-trips", icon: Calendar },
-    { name: "Gallery", href: "/admin/gallery", icon: ImageIcon },
+    { name: "Cancel", href: "/admin/cancellations", icon: XCircle },
   ];
 
   const moreLinks = [
+    { name: "Gallery", href: "/admin/gallery", icon: ImageIcon },
+    { name: "Cancellations", href: "/admin/cancellations", icon: XCircle },
     { name: "Expenses", href: "/admin/expenses", icon: WalletCards },
     { name: "Destinations", href: "/admin/destinations", icon: MapPin },
     { name: "Hero Slides", href: "/admin/hero-slides", icon: Sliders },

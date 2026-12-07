@@ -92,3 +92,16 @@ test("group cancellation requires actual payment attribution and prevents double
   assert.equal(final.balanceAmount, 0);
   assert.equal(final.creditAmount, 0);
 });
+
+import { validateManualCancellation, manualCancellationIncome } from "../src/lib/manual-cancellation.ts";
+test("manual cancellation retains only entered received cash and rejects invalid records", () => {
+  const input = { name:"Guest", phone:"", tripName:"Delhi", cancelledOn:"2026-12-07", reason:"Unable to travel", receivedAmount:2000, receiptRef:"R-001", confirmedIndependent:true };
+  const row = validateManualCancellation(input);
+  assert.equal(row.receivedAmount, 2000);
+  assert.equal(manualCancellationIncome([row]), 2000);
+  assert.equal(manualCancellationIncome([row, {...row, receivedAmount:500}]), 2500);
+  assert.throws(() => validateManualCancellation({...input, receivedAmount:-1}), /amount/);
+  assert.throws(() => validateManualCancellation({...input, confirmedIndependent:false}), /already recorded/);
+  assert.throws(() => validateManualCancellation({...input, receiptRef:""}), /reference/);
+  assert.throws(() => validateManualCancellation({...input, cancelledOn:"2026-02-30"}), /date/);
+});

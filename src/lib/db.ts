@@ -750,6 +750,7 @@ export const db: Record<string, any> = {
   instagramPost: createCollectionWrapper("InstagramPost"),
   archiveAuditLog: createCollectionWrapper("ArchiveAuditLog"),
   expense: createCollectionWrapper("Expense"),
+  manualCancellation: createCollectionWrapper("ManualCancellation"),
 };
 
 export default db;

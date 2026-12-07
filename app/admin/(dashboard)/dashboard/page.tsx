@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { manualCancellationIncome } from "@/lib/manual-cancellation";
 import { activeTravellerCount, bookingCancellationFees } from "@/lib/traveller-billing";
 import { formatDate, formatPrice } from "@/lib/utils";
 import Link from "next/link";
@@ -40,6 +41,7 @@ export default async function AdminDashboardPage() {
     paymentBookings,
     financePackages,
     expenseLedger,
+    manualCancellations,
   ] = await Promise.all([
     db.package.count(),
     db.package.count({ where: { status: "PUBLISHED" } }),
@@ -69,6 +71,7 @@ export default async function AdminDashboardPage() {
     db.booking.findMany(),
     db.package.findMany(),
     db.expense.findMany(),
+    db.manualCancellation.findMany(),
   ]);
 
   const packageExpenseMap = new Map<string, number>(
@@ -82,11 +85,12 @@ export default async function AdminDashboardPage() {
     const status = String(booking.bookingStatus || booking.status || "").toUpperCase();
     return status !== "CANCELLED";
   });
-  const totalFinanceRevenue = activeFinanceBookings.reduce(
+  const manualIncome = manualCancellationIncome(manualCancellations || []);
+  const totalFinanceRevenue = manualIncome + activeFinanceBookings.reduce(
     (sum: number, booking: any) => sum + (Number(booking.totalAmount) || 0),
     0
   );
-  const cancellationFees = activeFinanceBookings.reduce((sum: number,b: any) => sum + bookingCancellationFees(b), 0);
+  const cancellationFees = manualIncome + activeFinanceBookings.reduce((sum: number,b: any) => sum + bookingCancellationFees(b), 0);
   const totalBaseExpense = activeFinanceBookings.reduce((sum: number, booking: any) => {
     const travellers = activeTravellerCount(booking);
     return sum + (packageExpenseMap.get(booking.packageId) || 0) * travellers;
@@ -115,6 +119,7 @@ export default async function AdminDashboardPage() {
     { label: "Total Packages", value: totalPackages, sub: `${publishedPackages} Published`, icon: Package, href: "/admin/packages" },
     { label: "Upcoming Trips", value: totalUpcomingTrips, sub: "Active Departures", icon: Calendar, href: "/admin/upcoming-trips" },
     { label: "Bookings", value: totalBookings, sub: `${newBookingsCount} New`, icon: BookmarkCheck, href: "/admin/bookings" },
+    { label: "Cancellations", value: (manualCancellations || []).length, sub: "Manual entries", icon: XCircle, href: "/admin/cancellations" },
     { label: "Data Archives", value: archiveSummary?.pendingArchivesCount || 0, sub: `${archiveSummary?.expiringWithin7DaysCount || 0} Expiring Soon`, icon: Archive, href: "/admin/archives" },
     { label: "Contact Enquiries", value: totalEnquiries, sub: "Customer Messages", icon: Mail, href: "/admin/enquiries" },
     { label: "Pending Reviews", value: pendingReviewsCount, sub: "Needs Moderation", icon: MessageSquare, href: "/admin/testimonials" },
@@ -164,7 +169,8 @@ export default async function AdminDashboardPage() {
         <Link href="/admin/expenses" className="bg-emerald-50/80 rounded-2xl p-5 border border-emerald-200 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 block">Total Revenue</span>
           <div className="text-3xl font-black text-emerald-700 mt-1">{formatPrice(totalFinanceRevenue)}</div>
-          <span className="text-[11px] text-emerald-600 font-semibold block mt-1">Includes cancellation fees: {formatPrice(cancellationFees)}</span>
+          <span className="text-[11px] text-emerald-600 font-semibold block mt-1">Includes cancellation income: {formatPrice(cancellationFees)}</span>
+          <span className="text-[11px] text-emerald-700 block">Manual income: {formatPrice(manualIncome)}</span>
         </Link>
         <Link href="/admin/expenses" className="bg-amber-50/80 rounded-2xl p-5 border border-amber-200 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 block">Total Expense</span>

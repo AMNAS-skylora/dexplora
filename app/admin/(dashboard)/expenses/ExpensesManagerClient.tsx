@@ -51,7 +51,7 @@ export function ExpensesManagerClient({
   packages: PackageRow[];
   events: EventRow[];
   expenses: ExpenseRow[];
-  totals: { revenue: number; cancellationFees: number; baseExpense: number; eventExtraExpense: number; generalExpense: number };
+  totals: { revenue: number; cancellationFees: number; manualCancellationIncome: number; baseExpense: number; eventExtraExpense: number; generalExpense: number };
 }) {
   const [tripBatchId, setTripBatchId] = useState("");
   const [title, setTitle] = useState("");
@@ -120,7 +120,8 @@ export function ExpensesManagerClient({
             <TrendingUp className="w-4 h-4" /> Revenue
           </div>
           <div className="text-2xl font-black text-emerald-700 mt-2">{formatPrice(totals.revenue)}</div>
-          <p className="mt-1 text-xs font-semibold text-emerald-700">Includes cancellation fees: {formatPrice(totals.cancellationFees)}</p>
+          <p className="mt-1 text-xs font-semibold text-emerald-700">Includes cancellation income: {formatPrice(totals.cancellationFees)}</p>
+          <Link href="/admin/cancellations" className="text-xs font-bold text-[#3478F6]">Manual cancellation income: {formatPrice(totals.manualCancellationIncome)}</Link>
         </div>
 
         <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5">

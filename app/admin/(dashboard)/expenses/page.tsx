@@ -1,17 +1,19 @@
 import { db } from "@/lib/db";
+import { manualCancellationIncome } from "@/lib/manual-cancellation";
 import { activeTravellerCount, bookingCancellationFees } from "@/lib/traveller-billing";
 import { ExpensesManagerClient } from "./ExpensesManagerClient";
 
 export const revalidate = 0;
 
 export default async function ExpensesPage() {
-  const [packages, batches, expenses] = await Promise.all([
+  const [packages, batches, expenses, manualCancellations] = await Promise.all([
     db.package.findMany({ orderBy: { createdAt: "desc" } }),
     db.tripBatch.findMany({
       include: { package: true, bookings: true },
       orderBy: { startDate: "desc" },
     }),
     db.expense.findMany({ orderBy: { expenseDate: "desc" } }),
+    db.manualCancellation.findMany(),
   ]);
 
   const packageRows = (packages || []).map((pkg: any) => ({
@@ -55,9 +57,11 @@ export default async function ExpensesPage() {
   });
 
   const generalExpenses = (expenses || []).filter((e: any) => !e.tripBatchId);
+  const manualIncome = manualCancellationIncome(manualCancellations || []);
   const totals = {
-    revenue: eventRows.reduce((sum: number, e: any) => sum + e.revenue, 0),
-    cancellationFees: eventRows.reduce((sum: number,e: any) => sum + e.cancellationFees, 0),
+    manualCancellationIncome: manualIncome,
+    revenue: manualIncome + eventRows.reduce((sum: number, e: any) => sum + e.revenue, 0),
+    cancellationFees: manualIncome + eventRows.reduce((sum: number,e: any) => sum + e.cancellationFees, 0),
     baseExpense: eventRows.reduce((sum: number, e: any) => sum + e.baseExpense, 0),
     eventExtraExpense: eventRows.reduce((sum: number, e: any) => sum + e.extraExpense, 0),
     generalExpense: generalExpenses.reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0),

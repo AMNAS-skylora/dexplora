@@ -682,8 +682,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
 
       <section className="rounded-3xl border border-[#E8ECF3] bg-white p-5 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <div><h2 className="text-base font-extrabold text-[#0B1026]">Traveller Cancellations</h2>
-        <p className="text-xs text-gray-500 mt-1">Search and select a person, reset their payable price to a cancellation fee, and view cancellation records.</p></div>
-        <Link href={`/admin/upcoming-trips/${batch.id}/cancellations`} className="rounded-xl bg-[#3478F6] px-4 py-3 text-center text-sm font-bold text-white">Manage Cancellations</Link>
+        <p className="text-xs text-gray-500 mt-1">Record an independent cancellation manually. For a payment already in this event, use the individual profile to avoid counting it twice.</p></div>
+        <Link href="/admin/cancellations" className="rounded-xl bg-[#3478F6] px-4 py-3 text-center text-sm font-bold text-white">Manual Cancellations</Link>
       </section>
       {/* Participant Manifest Controls */}
       <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E8ECF3] shadow-sm space-y-4">

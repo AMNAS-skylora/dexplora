@@ -17,6 +17,7 @@ import {
   Archive,
   Settings,
   WalletCards,
+  XCircle,
   LogOut,
   X,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
     { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
     { name: "Packages", href: "/admin/packages", icon: Package },
     { name: "Upcoming Trips", href: "/admin/upcoming-trips", icon: Calendar },
+    { name: "Cancellations", href: "/admin/cancellations", icon: XCircle },
     { name: "Expenses", href: "/admin/expenses", icon: WalletCards },
     { name: "Destinations", href: "/admin/destinations", icon: MapPin },
     { name: "Hero Slides", href: "/admin/hero-slides", icon: Sliders },
