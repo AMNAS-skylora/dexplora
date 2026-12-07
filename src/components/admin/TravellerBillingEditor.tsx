@@ -126,6 +126,12 @@ export function TravellerBillingEditor({
                   {preview ? money(preview.totalPayable) : money(row.baseFare)} / total
                 </span>
               </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button type="button" aria-pressed={row.benefit === "PRICE_INCREASE"} onClick={() => changeRow(row.slot, { benefit: "PRICE_INCREASE", priceAdjustmentAmount: row.benefit === "PRICE_INCREASE" ? row.priceAdjustmentAmount : null })}
+                  className={`min-h-12 rounded-xl border px-4 text-sm font-extrabold ${row.benefit === "PRICE_INCREASE" ? "bg-[#3478F6] text-white border-[#3478F6]" : "bg-white text-[#3478F6] border-[#3478F6]"}`}>+ Increase Price</button>
+                <button type="button" aria-pressed={row.benefit === "PRICE_DECREASE"} onClick={() => changeRow(row.slot, { benefit: "PRICE_DECREASE", priceAdjustmentAmount: row.benefit === "PRICE_DECREASE" ? row.priceAdjustmentAmount : null })}
+                  className={`min-h-12 rounded-xl border px-4 text-sm font-extrabold ${row.benefit === "PRICE_DECREASE" ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-emerald-700 border-emerald-700"}`}>− Decrease Price</button>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
                   Traveller Name
@@ -136,7 +142,7 @@ export function TravellerBillingEditor({
                 <label className="space-y-1 text-xs font-semibold text-[#0B1026]">
                   Individual Price / Complimentary Type
                   <select value={row.benefit}
-                    onChange={(event) => changeRow(row.slot, { benefit: event.target.value as TravellerBenefit })}
+                    onChange={(event) => changeRow(row.slot, { benefit: event.target.value as TravellerBenefit, priceAdjustmentAmount: null })}
                     className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-sm">
                     {benefits.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>

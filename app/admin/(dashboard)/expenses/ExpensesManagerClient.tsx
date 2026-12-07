@@ -23,6 +23,7 @@ type EventRow = {
   endDate: string | Date;
   travellerCount: number;
   revenue: number;
+  cancellationFees: number;
   expensePerPerson: number;
   baseExpense: number;
   extraExpense: number;
@@ -50,7 +51,7 @@ export function ExpensesManagerClient({
   packages: PackageRow[];
   events: EventRow[];
   expenses: ExpenseRow[];
-  totals: { revenue: number; baseExpense: number; eventExtraExpense: number; generalExpense: number };
+  totals: { revenue: number; cancellationFees: number; baseExpense: number; eventExtraExpense: number; generalExpense: number };
 }) {
   const [tripBatchId, setTripBatchId] = useState("");
   const [title, setTitle] = useState("");
@@ -119,6 +120,7 @@ export function ExpensesManagerClient({
             <TrendingUp className="w-4 h-4" /> Revenue
           </div>
           <div className="text-2xl font-black text-emerald-700 mt-2">{formatPrice(totals.revenue)}</div>
+          <p className="mt-1 text-xs font-semibold text-emerald-700">Includes cancellation fees: {formatPrice(totals.cancellationFees)}</p>
         </div>
 
         <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5">
@@ -266,6 +268,7 @@ export function ExpensesManagerClient({
                       <div>
                         <div className="text-[9px] uppercase font-extrabold text-gray-400">Revenue</div>
                         <div className="text-xs font-black text-emerald-600">{formatPrice(event.revenue)}</div>
+                        <p className="text-[10px] text-gray-500">Cancellation: {formatPrice(event.cancellationFees)}</p>
                       </div>
                       <div>
                         <div className="text-[9px] uppercase font-extrabold text-gray-400">Expense</div>

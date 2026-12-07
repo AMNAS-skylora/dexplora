@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { activeTravellerCount, bookingCancellationFees } from "@/lib/traveller-billing";
 import { ExpensesManagerClient } from "./ExpensesManagerClient";
 
 export const revalidate = 0;
@@ -27,8 +28,9 @@ export default async function ExpensesPage() {
       const s = String(b.bookingStatus || b.status || "").toUpperCase();
       return s !== "CANCELLED";
     });
-    const travellerCount = activeBookings.reduce((sum: number, b: any) => sum + (Number(b.travellerCount) || 1), 0);
+    const travellerCount = activeBookings.reduce((sum: number, b: any) => sum + activeTravellerCount(b), 0);
     const revenue = activeBookings.reduce((sum: number, b: any) => sum + (Number(b.totalAmount) || 0), 0);
+    const cancellationFees = activeBookings.reduce((sum: number,b: any) => sum + bookingCancellationFees(b), 0);
     const expensePerPerson = Number(batch.package?.expensePerPerson) || 0;
     const baseExpense = expensePerPerson * travellerCount;
     const extraExpenses = (expenses || []).filter((e: any) => e.tripBatchId === batch.id);
@@ -43,6 +45,7 @@ export default async function ExpensesPage() {
       endDate: batch.endDate,
       travellerCount,
       revenue,
+      cancellationFees,
       expensePerPerson,
       baseExpense,
       extraExpense,
@@ -54,6 +57,7 @@ export default async function ExpensesPage() {
   const generalExpenses = (expenses || []).filter((e: any) => !e.tripBatchId);
   const totals = {
     revenue: eventRows.reduce((sum: number, e: any) => sum + e.revenue, 0),
+    cancellationFees: eventRows.reduce((sum: number,e: any) => sum + e.cancellationFees, 0),
     baseExpense: eventRows.reduce((sum: number, e: any) => sum + e.baseExpense, 0),
     eventExtraExpense: eventRows.reduce((sum: number, e: any) => sum + e.extraExpense, 0),
     generalExpense: generalExpenses.reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0),

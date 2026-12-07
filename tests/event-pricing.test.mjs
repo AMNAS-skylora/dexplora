@@ -48,3 +48,18 @@ test("cancel only one traveller, retain fee and payments, release one seat", () 
   assert.throws(() => cancelTravellerRow(cancelled, 1, 0, "Again", ""), /already cancelled/);
   assert.throws(() => cancelTravellerRow(rows, 1, 10500, "Too much", ""), /cannot exceed/);
 });
+
+import { bookingCancellationFees } from "../src/lib/traveller-billing.ts";
+test("cancellation fee contributes once to revenue and only active travellers incur estimated base cost", () => {
+  const rows = createInitialBillingRows(2, 10499, ["A", "B"]);
+  const cancelled = cancelTravellerRow(rows, 1, 500, "Unable to travel", "2026-12-07T00:00:00Z");
+  const bill = calculateBookingBilling({ rows: cancelled, travellerCount: 2, paidAmount: 12000 });
+  const booking = { travellerCount: 2, billingRows: bill.rows };
+  assert.equal(bookingCancellationFees(booking), 500);
+  assert.equal(bill.totalAmount - activeTravellerCount(booking) * 8000, 2999);
+  const allCancelled = cancelTravellerRow(cancelled, 2, 500, "Unable to travel", "2026-12-07T00:00:00Z");
+  const lastBill = calculateBookingBilling({ rows: allCancelled, travellerCount: 2, paidAmount: 12000 });
+  assert.equal(activeTravellerCount({ travellerCount: 2, billingRows: lastBill.rows }), 0);
+  assert.equal(lastBill.totalAmount, 1000);
+  assert.equal(bookingCancellationFees({ billingRows: lastBill.rows }), 1000);
+});

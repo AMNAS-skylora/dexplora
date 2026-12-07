@@ -245,3 +245,8 @@ export function cancelTravellerRow(rows: TravellerBillingRow[], slot: number, fe
     ...row, cancellation: { fee, reason, previousPayable: target.totalPayable, cancelledAt, actorId },
   } : row);
 }
+
+/** Cancellation fees are already included in booking revenue, never add them twice. */
+export function bookingCancellationFees(booking: { billingRows?: TravellerBillingRow[] }): number {
+  return Math.round((Array.isArray(booking.billingRows) ? booking.billingRows.reduce((sum,row) => sum + (Number(row.cancellation?.fee) || 0), 0) : 0) * 100) / 100;
+}

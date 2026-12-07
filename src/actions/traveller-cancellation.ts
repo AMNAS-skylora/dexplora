@@ -48,7 +48,7 @@ export async function cancelIndividualTraveller(eventId: string, bookingId: stri
         }, { session });
       });
     } finally { await session.endSession(); }
-    for (const path of ["/admin/upcoming-trips", "/admin/dashboard", "/admin/bookings", `/admin/upcoming-trips/${eventId}`, `/admin/upcoming-trips/${eventId}/cancellations`, `/admin/upcoming-trips/${eventId}/customers/${bookingId}`, `/admin/upcoming-trips/${eventId}/customers/${bookingId}/travellers/${slot}`, "/packages", "/upcoming-trips", "/"]) revalidatePath(path);
+    for (const path of ["/admin/upcoming-trips", "/admin/dashboard", "/admin/expenses", "/admin/bookings", `/admin/upcoming-trips/${eventId}`, `/admin/upcoming-trips/${eventId}/cancellations`, `/admin/upcoming-trips/${eventId}/customers/${bookingId}`, `/admin/upcoming-trips/${eventId}/customers/${bookingId}/travellers/${slot}`, "/packages", "/upcoming-trips", "/"]) revalidatePath(path);
     if (batch.package?.slug) revalidatePath(`/packages/${batch.package.slug}`);
     return { success: true };
   } catch (error) {

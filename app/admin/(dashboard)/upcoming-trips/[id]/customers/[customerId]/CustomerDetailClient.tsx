@@ -275,7 +275,7 @@ export function CustomerDetailClient({ event, customer }: CustomerDetailClientPr
         <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0B1026]">
           <User className="w-4 h-4 text-[#3478F6]" /> Individual Traveller Profiles ({billingRows.length})
         </h2>
-        <p className="text-xs text-gray-500">Open a person to edit only their own price, discount, extra services or reason. Group payments remain on this booking.</p>
+        <p className="text-xs text-gray-500">Tap Edit Individual Price to open one person and use Increase Price or Decrease Price. Group payments remain on this booking.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {billingRows.map(row => (
             <Link key={row.slot}
@@ -287,7 +287,7 @@ export function CustomerDetailClient({ event, customer }: CustomerDetailClientPr
                 {row.cancellation && <p className="text-xs font-bold text-red-600">Cancelled</p>}
                 <p className="mt-1 text-xs font-semibold text-gray-600">Payable: {formatPrice(individualBill?.rows[row.slot - 1]?.totalPayable ?? row.baseFare)}</p>
               </div>
-              <span className="shrink-0 rounded-xl bg-[#3478F6] px-3 py-2 text-xs font-bold text-white">Open Profile ›</span>
+              <span className="shrink-0 rounded-xl bg-[#3478F6] px-3 py-2 text-xs font-bold text-white">Edit Individual Price ›</span>
             </Link>
           ))}
         </div>

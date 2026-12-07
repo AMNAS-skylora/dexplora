@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { activeTravellerCount } from "@/lib/traveller-billing";
+import { activeTravellerCount, bookingCancellationFees } from "@/lib/traveller-billing";
 import { formatDate, formatPrice } from "@/lib/utils";
 import Link from "next/link";
 import { updateReviewStatus, getArchiveStatusSummary } from "@/actions";
@@ -86,6 +86,7 @@ export default async function AdminDashboardPage() {
     (sum: number, booking: any) => sum + (Number(booking.totalAmount) || 0),
     0
   );
+  const cancellationFees = activeFinanceBookings.reduce((sum: number,b: any) => sum + bookingCancellationFees(b), 0);
   const totalBaseExpense = activeFinanceBookings.reduce((sum: number, booking: any) => {
     const travellers = activeTravellerCount(booking);
     return sum + (packageExpenseMap.get(booking.packageId) || 0) * travellers;
@@ -163,7 +164,7 @@ export default async function AdminDashboardPage() {
         <Link href="/admin/expenses" className="bg-emerald-50/80 rounded-2xl p-5 border border-emerald-200 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 block">Total Revenue</span>
           <div className="text-3xl font-black text-emerald-700 mt-1">{formatPrice(totalFinanceRevenue)}</div>
-          <span className="text-[11px] text-emerald-600 font-semibold block mt-1">Confirmed booking value</span>
+          <span className="text-[11px] text-emerald-600 font-semibold block mt-1">Includes cancellation fees: {formatPrice(cancellationFees)}</span>
         </Link>
         <Link href="/admin/expenses" className="bg-amber-50/80 rounded-2xl p-5 border border-amber-200 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 block">Total Expense</span>

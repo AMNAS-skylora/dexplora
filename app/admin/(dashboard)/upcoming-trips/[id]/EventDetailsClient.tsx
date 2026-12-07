@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatDate, formatPrice, getWhatsAppLink } from "@/lib/utils";
-import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, type TravellerBillingRow, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
+import { activeTravellerCount, bookingCancellationFees, calculateBookingBilling, createInitialBillingRows, type TravellerBillingRow, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
 
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -228,6 +228,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
   const confirmedBookings = batch.bookings.filter((b) => b.bookingStatus !== "Cancelled" && b.bookingStatus !== "CANCELLED");
   const totalBookedSeats = confirmedBookings.reduce((sum, b) => sum + activeTravellerCount(b), 0);
   const totalRevenue = confirmedBookings.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+  const cancellationFees = confirmedBookings.reduce((sum,b) => sum + bookingCancellationFees(b), 0);
+  const cancelledPeople = confirmedBookings.reduce((sum,b) => sum + (b.billingRows || []).filter(row => row.cancellation).length, 0);
   const totalCollected = confirmedBookings.reduce((sum, b) => sum + (Number(b.paidAmount) || 0), 0);
   const receiverTotals = confirmedBookings.reduce(
     (totals, booking) => {
@@ -620,7 +622,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
         <div className="rounded-3xl p-5 border border-emerald-200 bg-emerald-50/70 shadow-sm">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">Revenue</div>
           <div className="text-2xl font-black text-emerald-700 mt-1">{formatPrice(totalRevenue)}</div>
-          <div className="text-[11px] font-semibold text-emerald-600 mt-1">{totalBookedSeats} confirmed travellers</div>
+          <div className="text-[11px] font-semibold text-emerald-600 mt-1">{totalBookedSeats} active travellers · {cancelledPeople} cancelled</div>
+          <p className="text-xs font-semibold text-emerald-700 mt-1">Includes cancellation fees: {formatPrice(cancellationFees)}</p>
         </div>
         <div className="rounded-3xl p-5 border border-amber-200 bg-amber-50/70 shadow-sm">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Total Expense</div>
@@ -780,7 +783,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                         </td>
 
                         <td className="py-4 font-extrabold text-[#0B1026]">
-                          {b.travellerCount} {b.travellerCount > 1 ? "Travellers" : "Person"}
+                          {activeTravellerCount(b)} active / {b.travellerCount} total
                         </td>
 
                         <td className="py-4 space-y-1">
@@ -829,7 +832,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                               className="px-2.5 py-1.5 bg-[#F3F7FF] hover:bg-[#3478F6] text-[#3478F6] hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
                               title="View Customer Profile"
                             >
-                              View
+                              Profile / Price
                             </Link>
 
                             <button
@@ -920,7 +923,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                   </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#E8ECF3]">
-                    <Link href={`/admin/upcoming-trips/${batch.id}/customers/${b.id}`} className="px-3 py-2 rounded-xl bg-[#3478F6] text-white text-xs font-bold">View Profile</Link>
+                    <Link href={`/admin/upcoming-trips/${batch.id}/customers/${b.id}`} className="px-3 py-2 rounded-xl bg-[#3478F6] text-white text-xs font-bold">View Profile / Price Adjustment</Link>
                     <button
                       onClick={() => setPaymentModalBooking(b)}
                       className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold cursor-pointer"
