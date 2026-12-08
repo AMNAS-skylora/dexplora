@@ -18,6 +18,13 @@ export function parseDepartureDate(input: string | Date): Date {
   return parsed;
 }
 
+/** SOLD_OUT is capacity-derived, not a permanent manual lock. */
+export function resolveDepartureCapacityStatus(status: string, availableSeats: number): string {
+  if (status === "CANCELLED" || status === "COMPLETED") return status;
+  if (availableSeats <= 0) return "SOLD_OUT";
+  return status === "SOLD_OUT" ? "OPEN" : status;
+}
+
 export function normalizeDepartureInput(input: {
   startDate: string | Date;
   endDate: string | Date;
@@ -51,8 +58,7 @@ export function normalizeDepartureInput(input: {
   }
 
   const availableSeats = totalSeats - bookedSeats;
-  const status = availableSeats === 0 && input.status !== "CANCELLED" && input.status !== "COMPLETED"
-    ? "SOLD_OUT" : input.status;
+  const status = resolveDepartureCapacityStatus(input.status, availableSeats);
 
   return { startDate, endDate, totalSeats, bookedSeats, availableSeats, priceOverride, effectivePrice, status };
 }

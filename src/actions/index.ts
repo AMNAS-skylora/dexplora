@@ -695,9 +695,18 @@ export async function updateTripBatch(id: string, data: Partial<TripBatchInputDa
       status: data.status ?? existing.status ?? "OPEN",
     }, Number(pkg.price || 0), bookedSeats);
 
-    const updated = await db.tripBatch.update({
-      where: { id },
-      data: {
+    // Guard against a concurrent reservation or edit replacing the seat counters.
+    if (Number(existing.bookedSeats) !== bookedSeats) {
+      return { error: "Seat totals are being reconciled or a booking is in progress. Refresh before changing capacity." };
+    }
+    const updated = await getDb().collection("TripBatch").findOneAndUpdate({
+      _id: new ObjectId(id),
+      bookedSeats: existing.bookedSeats,
+      availableSeats: existing.availableSeats,
+      totalSeats: existing.totalSeats,
+      updatedAt: existing.updatedAt === undefined ? { $exists: false } : existing.updatedAt,
+    }, {
+      $set: {
         packageId,
         ...(data.batchName !== undefined ? { batchName: data.batchName?.trim() || null } : {}),
         startDate: departure.startDate,
@@ -709,16 +718,19 @@ export async function updateTripBatch(id: string, data: Partial<TripBatchInputDa
         status: departure.status as BatchStatus,
         ...(data.boardingPoint !== undefined ? { boardingPoint: data.boardingPoint?.trim() || null } : {}),
         ...(data.notes !== undefined ? { notes: data.notes?.trim() || null } : {}),
+        updatedAt: new Date(),
       },
-    });
+    }, { returnDocument: "after" });
+    if (!updated) return { error: "Event changed while saving. Refresh and try again." };
 
+    revalidatePath("/");
     revalidatePath("/upcoming-trips");
     revalidatePath("/admin/upcoming-trips");
     revalidatePath(`/admin/upcoming-trips/${id}`);
     revalidatePath("/packages");
     revalidatePath(`/packages/${pkg.slug}`);
     if (packageId !== existing.packageId && existing.package?.slug) revalidatePath(`/packages/${existing.package.slug}`);
-    return { success: true, batch: updated };
+    return { success: true, batch: { ...updated, id: String(updated._id), _id: undefined } };
   } catch (error: any) {
     console.error("Update departure failed:", error);
     return { error: error instanceof Error ? error.message : "Failed to update departure." };

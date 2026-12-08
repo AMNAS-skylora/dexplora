@@ -518,10 +518,11 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
 
             <button
               onClick={handleOpenAddModal}
-              className="bg-[#3478F6] hover:bg-[#2563EB] text-white px-6 py-3 rounded-2xl text-xs font-bold shadow-md transition-colors flex items-center gap-2 min-h-[46px] cursor-pointer"
+              disabled={availableSeats === 0 || ["CANCELLED","COMPLETED"].includes(batch.status)}
+              className="disabled:opacity-50 disabled:cursor-not-allowed bg-[#3478F6] hover:bg-[#2563EB] text-white px-6 py-3 rounded-2xl text-xs font-bold shadow-md transition-colors flex items-center gap-2 min-h-[46px] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Traveller / Booking</span>
+              <span>{availableSeats === 0 ? "Event Full" : ["CANCELLED","COMPLETED"].includes(batch.status) ? "Event Closed" : `Add Traveller / Booking (${availableSeats} seats)`}</span>
             </button>
           </div>
         </div>

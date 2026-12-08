@@ -105,3 +105,18 @@ test("manual cancellation retains only entered received cash and rejects invalid
   assert.throws(() => validateManualCancellation({...input, receiptRef:""}), /reference/);
   assert.throws(() => validateManualCancellation({...input, cancelledOn:"2026-02-30"}), /date/);
 });
+
+import { normalizeDepartureInput, resolveDepartureCapacityStatus } from "../src/lib/departure-rules.ts";
+test("full event automatically reopens after capacity increase and closes when full again", () => {
+  const input = { startDate:"2027-01-15", endDate:"2027-01-20", totalSeats:20, status:"OPEN" };
+  const full = normalizeDepartureInput(input, 10499, 20);
+  assert.equal(full.status, "SOLD_OUT");
+  const expanded = normalizeDepartureInput({...input,totalSeats:24,status:full.status},10499,20);
+  assert.equal(expanded.availableSeats,4);
+  assert.equal(expanded.bookedSeats,20);
+  assert.equal(expanded.status,"OPEN");
+  assert.equal(normalizeDepartureInput({...input,totalSeats:24,status:expanded.status},10499,24).status,"SOLD_OUT");
+  assert.throws(()=>normalizeDepartureInput({...input,totalSeats:19},10499,20),/fewer seats/);
+  for (const status of ["CANCELLED","COMPLETED"]) assert.equal(normalizeDepartureInput({...input,totalSeats:24,status},10499,20).status,status);
+  assert.equal(resolveDepartureCapacityStatus("SOLD_OUT",4),"OPEN");
+});

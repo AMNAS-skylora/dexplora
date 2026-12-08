@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { activeTravellerCount } from "@/lib/traveller-billing";
+import { resolveDepartureCapacityStatus } from "@/lib/departure-rules";
 import { formatDate, formatPrice } from "@/lib/utils";
 import { createTripBatch, deleteTripBatch, updateTripBatch } from "@/actions";
 import { Plus, Trash2, Calendar, Users, MapPin, ArrowRight, Eye, Edit, Search, Filter, IndianRupee } from "lucide-react";
@@ -36,8 +37,7 @@ export default async function AdminUpcomingTripsPage() {
     const totalSeats = Number(b.totalSeats) || 30;
     const availableSeats = Math.max(0, totalSeats - bookedSeats);
 
-    let derivedStatus = b.status || "OPEN";
-    if (availableSeats === 0 && !["CANCELLED", "COMPLETED"].includes(derivedStatus)) derivedStatus = "SOLD_OUT";
+    const derivedStatus = resolveDepartureCapacityStatus(b.status || "OPEN", availableSeats);
 
     return {
       ...b,

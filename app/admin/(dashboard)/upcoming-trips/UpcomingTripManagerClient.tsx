@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { formatDate, formatPrice } from "@/lib/utils";
 import { createTripBatch, deleteTripBatch, updateTripBatch } from "@/actions";
+import { resolveDepartureCapacityStatus } from "@/lib/departure-rules";
 import {
   Plus,
   Trash2,
@@ -167,7 +168,7 @@ export function UpcomingTripManagerClient({ batches: initialBatches, packages }:
         endDate,
         totalSeats,
         priceOverride: customRate,
-        status: status as any,
+        status: resolveDepartureCapacityStatus(status, totalSeats - (editingBatch?.bookedSeats || 0)) as any,
         boardingPoint: boardingPoint.trim(),
         notes: notes.trim(),
       };
@@ -578,7 +579,7 @@ export function UpcomingTripManagerClient({ batches: initialBatches, packages }:
                     type="number"
                     min="1"
                     value={totalSeats}
-                    onChange={(e) => setTotalSeats(Number(e.target.value))}
+                    onChange={(e) => { const capacity = Number(e.target.value); setTotalSeats(capacity); setStatus(current => resolveDepartureCapacityStatus(current, capacity - (editingBatch?.bookedSeats || 0))); }}
                     required
                     className="w-full bg-[#F3F7FF] border border-[#E8ECF3] rounded-xl px-3.5 py-2.5 text-xs font-bold outline-none focus:border-[#3478F6]"
                   />
@@ -594,13 +595,16 @@ export function UpcomingTripManagerClient({ batches: initialBatches, packages }:
                     <option value="OPEN">Open</option>
                     <option value="FILLING_FAST">Filling Fast</option>
                     <option value="ALMOST_FULL">Almost Full</option>
-                    <option value="SOLD_OUT">Sold Out / Full</option>
+                    <option value="SOLD_OUT" disabled={totalSeats > (editingBatch?.bookedSeats || 0)}>Sold Out / Full</option>
                     <option value="COMPLETED">Completed</option>
                     <option value="CANCELLED">Cancelled</option>
                   </select>
                 </div>
               </div>
 
+              {editingBatch && <p className="rounded-xl bg-[#F3F7FF] p-3 text-xs font-semibold text-[#0B1026]">
+                {editingBatch.bookedSeats} booked · {Math.max(0,totalSeats-editingBatch.bookedSeats)} available after saving. {totalSeats > editingBatch.bookedSeats && !["CANCELLED","COMPLETED"].includes(status) ? "Booking will be open." : ""}
+              </p>}
               {/* Boarding Point */}
               <div>
                 <label className="block text-xs font-bold text-[#0B1026] mb-1">Departure Boarding Point</label>
