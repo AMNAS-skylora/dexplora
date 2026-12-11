@@ -5,6 +5,8 @@ import { createBookingEnquiry } from "@/actions";
 import { CheckCircle2, AlertCircle, Send } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import Link from "next/link";
+import type { AdvanceQuote } from "@/lib/payment-details";
+import { AdvancePaymentCard } from "./AdvancePaymentCard";
 
 interface SubmittedBookingInfo {
   id: string;
@@ -55,6 +57,7 @@ export function BookingForm({
   const [loading, setLoading] = useState(false);
   const [submittedBooking, setSubmittedBooking] = useState<SubmittedBookingInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paymentQuote,setPaymentQuote] = useState<AdvanceQuote | null>(null);
 
   const selectedPkgObj = packages.find((p) => p.id === selectedPackageId);
   const selectedBatch = selectedPkgObj?.batches.find((b) => b.id === selectedBatchId);
@@ -88,6 +91,7 @@ export function BookingForm({
       setError(result.error);
     } else if (result.booking) {
       setSubmittedBooking(result.booking);
+      setPaymentQuote(result.paymentQuote ?? null);
     }
   }
 
@@ -125,6 +129,7 @@ export function BookingForm({
           </span>
         </div>
 
+        {paymentQuote && <AdvancePaymentCard quote={paymentQuote} reference={submittedBooking.referenceCode} whatsappNumber={whatsappNumber}/>}
         <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4">
           <a
             href={waUrl}

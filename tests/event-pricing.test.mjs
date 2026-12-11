@@ -128,3 +128,24 @@ test("office locality displays Wandoor without changing other address details", 
   assert.equal(normalizeOfficeAddress("MG Road, Kochi"), "MG Road, Kochi");
   assert.equal(normalizeOfficeAddress("Wandoor, Kerala"), "Wandoor, Kerala");
 });
+
+import { validatePaymentDetails, calculateAdvanceQuote, buildUpiIntent, emptyPaymentDetails } from "../src/lib/payment-details.ts";
+test("advance follows event rate and traveller count; blank settings hide payment", () => {
+  assert.equal(calculateAdvanceQuote(emptyPaymentDetails,10499,30),null);
+  const p=validatePaymentDetails({upiId:"merchant@bank",upiPayee:"Dexplora"});
+  const q=calculateAdvanceQuote(p,10499,30,2);
+  assert.equal(q.advance,6299.4);
+  assert.equal(q.remaining,14698.6);
+  assert.equal(q.total,20998);
+  const url=new URL(buildUpiIntent(q,"DEX-TEST"));
+  assert.equal(url.searchParams.get("am"),"6299.40");
+  assert.equal(url.searchParams.get("pa"),"merchant@bank");
+  assert.equal(url.searchParams.get("tr"),"DEX-TEST");
+  assert.equal(buildUpiIntent(q,""),null);
+  assert.equal(calculateAdvanceQuote(p,10499,0),null);
+  assert.throws(()=>validatePaymentDetails({upiId:"bad"}),/UPI/);
+  assert.throws(()=>validatePaymentDetails({accountNumber:"123456789"}),/bank fields/);
+  const bank=validatePaymentDetails({accountHolder:"Dexplora",accountNumber:"00123456789",ifsc:"ABCD0123456",bankName:"Example Bank"});
+  assert.equal(calculateAdvanceQuote(bank,10000,30).advance,3000);
+  assert.equal(buildUpiIntent(calculateAdvanceQuote(bank,10000,30),"DEX-TEST"),null);
+});

@@ -1,6 +1,7 @@
 import { getSiteSettings } from "@/lib/settings";
 import { updateSiteSettings } from "@/actions";
-import { Save, Settings } from "lucide-react";
+import { Save, Settings, WalletCards } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export const revalidate = 0;
@@ -20,6 +21,7 @@ export default async function AdminSettingsPage({
         </p>
       </div>
 
+      <Link href="/admin/settings/payment" className="flex items-center justify-between gap-3 rounded-2xl border border-[#DBE6FF] bg-white p-4 text-sm font-extrabold text-[#3478F6]"><span className="flex items-center gap-2"><WalletCards className="h-5 w-5"/> Payment Settings — UPI & Bank Account</span><span>›</span></Link>
       {feedback.saved === "1" && (
         <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
           Website settings, cancellation policy and notices saved successfully.

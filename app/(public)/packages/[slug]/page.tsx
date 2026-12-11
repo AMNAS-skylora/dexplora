@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { getSiteSettings } from "@/lib/settings";
+import { getPaymentSettings } from "@/lib/payment-settings";
 import { formatPrice, formatDate } from "@/lib/utils";
 import { MobileBookingBar } from "@/components/public/MobileBookingBar";
 import { PackageBookingButton } from "@/components/public/PackageBookingCTA";
@@ -109,7 +110,7 @@ export default async function PackageDetailPage({ params, searchParams }: Packag
   const { slug } = await params;
   const search = searchParams ? await searchParams : {};
   const initialDepartureId = search?.departure;
-  const settings = await getSiteSettings();
+  const [settings, paymentDetails] = await Promise.all([getSiteSettings(),getPaymentSettings()]);
 
   let pkg: any = null;
   try {
@@ -488,6 +489,8 @@ export default async function PackageDetailPage({ params, searchParams }: Packag
             destinationName={destinationName}
             duration={pkg.duration}
             startingPrice={pkg.price}
+            paymentDetails={paymentDetails}
+            advancePercent={resolveCancellationPolicy(settings,pkg).advancePercent}
             batches={batches}
             defaultDepartureId={nextBatch?.id}
             initialDepartureId={nextBatch?.id === initialDepartureId ? initialDepartureId : undefined}

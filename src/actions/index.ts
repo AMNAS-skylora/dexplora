@@ -7,7 +7,10 @@ import { normalizeDepartureInput } from "@/lib/departure-rules";
 import { notifyBookingEvent } from "@/lib/email/booking-notifications";
 import { buildPackageEmbeddedRelations } from "@/lib/package-relations";
 import { validatePriceCards, type PriceCard } from "@/lib/package-price-cards";
-import { parseCancellationCharges, validateCancellationSettings } from "@/lib/cancellation-policy";
+import { parseCancellationCharges, validateCancellationSettings, resolveCancellationPolicy } from "@/lib/cancellation-policy";
+import { getSiteSettings } from "@/lib/settings";
+import { getPaymentSettings } from "@/lib/payment-settings";
+import { calculateAdvanceQuote, type AdvanceQuote } from "@/lib/payment-details";
 import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, getBookingBillingRows, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
 import { setAdminSessionCookie, clearAdminSessionCookie, getAdminSession } from "@/lib/auth";
 import { generateBookingRef, slugify } from "@/lib/utils";
@@ -82,6 +85,7 @@ export async function createBookingEnquiry(data: {
     if (!Number.isSafeInteger(travellerCount) || travellerCount < 1) {
       return { error: "Select a valid number of travellers." };
     }
+    let paymentQuote: AdvanceQuote | null = null;
     if (data.batchId) {
       const departure = await db.tripBatch.findUnique({ where: { id: data.batchId } });
       if (!departure || departure.packageId !== data.packageId) {
@@ -91,6 +95,13 @@ export async function createBookingEnquiry(data: {
           Number(departure.availableSeats) < travellerCount) {
         return { error: "Not enough seats in the selected departure. Choose another departure." };
       }
+      const today = new Date(Date.now()+330*60_000).toISOString().slice(0,10);
+      const departureDate = new Date(departure.startDate);
+      if (!Number.isFinite(departureDate.getTime()) || departureDate.toISOString().slice(0,10)<today) return {error:"This departure has already passed."};
+      const pkg = await db.package.findUnique({where:{id:data.packageId}});
+      if (!pkg || !["PUBLISHED","SOLD_OUT"].includes(String(pkg.status))) return {error:"Package is not available."};
+      const [site,payment] = await Promise.all([getSiteSettings(),getPaymentSettings()]);
+      paymentQuote = calculateAdvanceQuote(payment,Number(departure.priceOverride ?? pkg.price),resolveCancellationPolicy(site,pkg).advancePercent,travellerCount);
     }
     const referenceCode = generateBookingRef();
     const booking = await db.bookingEnquiry.create({
@@ -109,6 +120,7 @@ export async function createBookingEnquiry(data: {
         boardingLocation: data.boardingLocation || null,
         message: data.message || null,
         status: "NEW",
+        ...(paymentQuote ? { quotedAdvance: paymentQuote.advance, quotedTotal: paymentQuote.total, paymentVerificationStatus: "UNVERIFIED" } : {}),
       },
       include: {
         package: true,
@@ -117,7 +129,7 @@ export async function createBookingEnquiry(data: {
     });
 
     revalidatePath("/admin/bookings");
-    return { success: true, booking };
+    return { success: true, booking, paymentQuote };
   } catch (error) {
     console.error("Create package error:", error);
     return { error: "Failed to create package." };

@@ -16,6 +16,8 @@ import { formatPrice, formatDate } from "@/lib/utils";
 import { openWhatsAppBooking } from "@/lib/whatsapp";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { calculateAdvanceQuote, type PaymentDetails } from "@/lib/payment-details";
+import { AdvancePaymentCard } from "./AdvancePaymentCard";
 
 export interface PackageDepartureBatch {
   id: string;
@@ -36,6 +38,8 @@ interface PackageDeparturesCalendarProps {
   destinationName?: string;
   duration?: string;
   startingPrice?: number;
+  paymentDetails?: PaymentDetails;
+  advancePercent?: number;
   batches: PackageDepartureBatch[];
   initialDepartureId?: string;
   defaultDepartureId?: string;
@@ -90,6 +94,8 @@ export function PackageDeparturesCalendar({
   destinationName = "India",
   duration = "Multi-day",
   startingPrice = 0,
+  paymentDetails,
+  advancePercent = 0,
   batches = [],
   initialDepartureId,
   defaultDepartureId,
@@ -156,6 +162,8 @@ export function PackageDeparturesCalendar({
     if (activeBatches.length > 0) return activeBatches[0];
     return null;
   });
+
+  const advanceQuote = selectedBatch && canBookBatch(selectedBatch) ? calculateAdvanceQuote(paymentDetails ?? null, selectedBatch.priceOverride ?? startingPrice, advancePercent) : null;
 
   function selectBatch(batch: PackageDepartureBatch) {
     setSelectedBatch(batch);
@@ -592,6 +600,7 @@ export function PackageDeparturesCalendar({
               </div>
             </div>
           )}
+          {advanceQuote && selectedBatch && <AdvancePaymentCard quote={advanceQuote} bookingHref={`/book-now?packageId=${encodeURIComponent(packageSlug)}&batchId=${encodeURIComponent(selectedBatch.id)}`} />}
         </div>
       )}
     </div>
