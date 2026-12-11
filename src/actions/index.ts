@@ -1,6 +1,7 @@
 "use server";
 
 import { db, getDb } from "@/lib/db";
+import { normalizeOfficeAddress } from "@/lib/office-address";
 import { ObjectId } from "mongodb";
 import { normalizeDepartureInput } from "@/lib/departure-rules";
 import { notifyBookingEvent } from "@/lib/email/booking-notifications";
@@ -1370,10 +1371,11 @@ export async function updateSiteSettings(settings: Record<string, string>) {
     validateCancellationSettings(settings);
     for (const [key, value] of Object.entries(settings)) {
       if (typeof value !== "string") return { error: "Invalid settings value." };
+      const normalizedValue = key === "address" ? normalizeOfficeAddress(value) : value;
       await db.siteSetting.upsert({
         where: { key },
-        update: { value },
-        create: { key, value, group: "general" },
+        update: { value: normalizedValue },
+        create: { key, value: normalizedValue, group: "general" },
       });
     }
     revalidatePath("/", "layout");

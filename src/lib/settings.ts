@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { normalizeOfficeAddress } from "@/lib/office-address";
 import { DEFAULT_CANCELLATION_CHARGES, DEFAULT_CANCELLATION_NOTES, DEFAULT_IMPORTANT_NOTICE, normalizeLegacyCancellationCharges } from "@/lib/cancellation-policy";
 
 export interface SiteSettingsMap {
@@ -56,6 +57,7 @@ export async function getSiteSettings(): Promise<SiteSettingsMap> {
         (map as any)[s.key] = s.value;
       }
     }
+    map.address = normalizeOfficeAddress(map.address);
     // Saved legacy default policies adopt the new default charges.
     // Any genuinely customized cancellation rules remain untouched.
     map.cancellation_charges =

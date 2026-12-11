@@ -120,3 +120,11 @@ test("full event automatically reopens after capacity increase and closes when f
   for (const status of ["CANCELLED","COMPLETED"]) assert.equal(normalizeDepartureInput({...input,totalSeats:24,status},10499,20).status,status);
   assert.equal(resolveDepartureCapacityStatus("SOLD_OUT",4),"OPEN");
 });
+
+import { normalizeOfficeAddress } from "../src/lib/office-address.ts";
+test("office locality displays Wandoor without changing other address details", () => {
+  assert.equal(normalizeOfficeAddress("Dexplora, Vaniyambalam, Malappuram, Kerala"), "Dexplora, Wandoor, Malappuram, Kerala");
+  assert.equal(normalizeOfficeAddress("വാണിയമ്പലം, മലപ്പുറം"), "വണ്ടൂർ, മലപ്പുറം");
+  assert.equal(normalizeOfficeAddress("MG Road, Kochi"), "MG Road, Kochi");
+  assert.equal(normalizeOfficeAddress("Wandoor, Kerala"), "Wandoor, Kerala");
+});
