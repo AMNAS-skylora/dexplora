@@ -149,3 +149,15 @@ test("advance follows event rate and traveller count; blank settings hide paymen
   assert.equal(calculateAdvanceQuote(bank,10000,30).advance,3000);
   assert.equal(buildUpiIntent(calculateAdvanceQuote(bank,10000,30),"DEX-TEST"),null);
 });
+
+import { createIndividualBookingRows } from "../src/lib/traveller-billing.ts";
+test("initial booking supports different prices for every traveller without changing event rate",()=>{
+  const rows=createIndividualBookingRows(3,13999,"A",[{benefit:"PRICE_DECREASE",priceAdjustmentAmount:1000,reason:"Joins locally"},{name:"B",benefit:"PRICE_INCREASE",priceAdjustmentAmount:2000,reason:"Upgrade"},{name:"C"}]);
+  const bill=calculateBookingBilling({rows,travellerCount:3,paidAmount:2000});
+  assert.deepEqual(bill.rows.map(r=>r.totalPayable),[12999,15999,13999]);
+  assert.equal(bill.totalAmount,42997);
+  assert.equal(bill.balanceAmount,40997);
+  assert.ok(bill.rows.every(r=>r.baseFare===13999));
+  assert.throws(()=>createIndividualBookingRows(2,13999,"A",[{}]),/one price/);
+  assert.throws(()=>createIndividualBookingRows(1,13999,"A",[{benefit:"PRICE_INCREASE",priceAdjustmentAmount:1}]),/reason/);
+});

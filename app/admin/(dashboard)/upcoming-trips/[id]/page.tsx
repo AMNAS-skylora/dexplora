@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getAdminSession } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { EventDetailsClient } from "./EventDetailsClient";
 
@@ -10,6 +11,7 @@ interface PageProps {
 
 export default async function AdminEventDetailsPage({ params }: PageProps) {
   const { id } = await params;
+  const session = await getAdminSession();
 
   const [batch, packages, eventExpenses] = await Promise.all([
     db.tripBatch.findUnique({
@@ -49,7 +51,7 @@ export default async function AdminEventDetailsPage({ params }: PageProps) {
 
   return (
     <div className="max-w-7xl mx-auto pb-12 space-y-8">
-      <EventDetailsClient batch={enrichedBatch} packages={packages} />
+      <EventDetailsClient batch={enrichedBatch} packages={packages} canAdjustPrices={["ADMIN","SUPER_ADMIN"].includes(session?.role || "")} />
     </div>
   );
 }

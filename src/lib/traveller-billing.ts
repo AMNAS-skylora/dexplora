@@ -276,3 +276,28 @@ export function cancelTravellerRetainingPaid(rows: TravellerBillingRow[], slot: 
     ...row, cancellation: { fee: retainedPaid, retainedPaid, reason, previousPayable: target.totalPayable, cancelledAt, actorId },
   } : row);
 }
+
+/** Only these inputs are accepted at creation; event rate and slot are server-owned. */
+export interface InitialTravellerPrice {
+  name?: string;
+  benefit?: TravellerBenefit;
+  priceAdjustmentAmount?: number | null;
+  customPackageAmount?: number | null;
+  includedTicketValue?: number;
+  extras?: TravellerExtraCharge[];
+  reason?: string;
+}
+export function createIndividualBookingRows(count:number, rate:number, primaryName:string, inputs:InitialTravellerPrice[]) {
+  if (!Array.isArray(inputs) || inputs.length !== count) throw new Error("Enter one price for each traveller.");
+  return createInitialBillingRows(count,rate).map((row,i)=>{
+    const input = inputs[i];
+    if (!input || typeof input !== "object") throw new Error("Invalid traveller price.");
+    const benefit = input.benefit ?? "STANDARD";
+    const reason = String(input.reason || "").trim();
+    if (benefit !== "STANDARD" && !reason) throw new Error("Enter a reason for each individual price adjustment or complimentary fare.");
+    return {...row,name:i===0 ? (primaryName.trim() || row.name) : (String(input.name||"").trim() || row.name),
+      benefit, reason, priceAdjustmentAmount:input.priceAdjustmentAmount ?? null,
+      customPackageAmount:input.customPackageAmount ?? null, includedTicketValue:input.includedTicketValue ?? 0,
+      extras:Array.isArray(input.extras)?input.extras.map(e=>({id:e.id,category:e.category,description:e.description,amount:e.amount,complimentary:!!e.complimentary})):[] };
+  });
+}

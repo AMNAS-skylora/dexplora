@@ -11,7 +11,7 @@ import { parseCancellationCharges, validateCancellationSettings, resolveCancella
 import { getSiteSettings } from "@/lib/settings";
 import { getPaymentSettings } from "@/lib/payment-settings";
 import { calculateAdvanceQuote, type AdvanceQuote } from "@/lib/payment-details";
-import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, getBookingBillingRows, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
+import { activeTravellerCount, calculateBookingBilling, createInitialBillingRows, createIndividualBookingRows, getBookingBillingRows, type InitialTravellerPrice, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
 import { setAdminSessionCookie, clearAdminSessionCookie, getAdminSession } from "@/lib/auth";
 import { generateBookingRef, slugify } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
@@ -751,6 +751,7 @@ export async function updateTripBatch(id: string, data: Partial<TripBatchInputDa
 }
 
 export interface BookingInputData {
+  initialTravellerPrices?: InitialTravellerPrice[];
   initialBenefit?: TravellerBenefit;
   initialTicketWaiver?: number;
   initialCustomPackageAmount?: number | null;
@@ -799,7 +800,8 @@ export async function createBatchBooking(data: BookingInputData) {
   if (
     session.role === "EDITOR" &&
     ((data.initialBenefit && data.initialBenefit !== "STANDARD") ||
-      (data.initialExtraCharges || []).some((extra) => extra.complimentary))
+      (data.initialExtraCharges || []).some((extra) => extra.complimentary) ||
+      (data.initialTravellerPrices || []).some(row => (row.benefit && row.benefit !== "STANDARD") || (row.extras || []).length > 0))
   ) {
     return { error: "Only an Admin may grant complimentary packages, tickets or discounts." };
   }
@@ -824,7 +826,7 @@ export async function createBatchBooking(data: BookingInputData) {
     if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
       return { error: "This departure has no valid rate per person." };
     }
-    const billingRows = createInitialBillingRows(
+    const billingRows = data.initialTravellerPrices !== undefined ? createIndividualBookingRows(travellerCount,unitPrice,data.customerName,data.initialTravellerPrices) : createInitialBillingRows(
       travellerCount, unitPrice,
       [data.customerName.trim()],
       {

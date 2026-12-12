@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { InitialTravellerPriceCard } from "@/components/admin/InitialTravellerPriceCard";
 import Link from "next/link";
 import Image from "next/image";
 import { formatDate, formatPrice, getWhatsAppLink } from "@/lib/utils";
-import { activeTravellerCount, bookingCancellationFees, calculateBookingBilling, createInitialBillingRows, type TravellerBillingRow, type TravellerBenefit, type TravellerExtraCharge } from "@/lib/traveller-billing";
+import { activeTravellerCount, bookingCancellationFees, calculateBookingBilling, createIndividualBookingRows, getBookingBillingRows, type InitialTravellerPrice, type TravellerBillingRow } from "@/lib/traveller-billing";
 
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -70,6 +72,7 @@ interface BookingRecord {
   emergencyName?: string | null;
   emergencyPhone?: string | null;
   travellerCount: number;
+  unitPrice?: number;
   billingRows?: TravellerBillingRow[];
   creditAmount?: number;
   totalAmount: number;
@@ -121,9 +124,11 @@ interface EnrichedBatchDetails {
 interface EventDetailsClientProps {
   batch: EnrichedBatchDetails;
   packages: Array<{ id: string; title: string; price: number; duration?: string }>;
+  canAdjustPrices: boolean;
 }
 
-export function EventDetailsClient({ batch, packages }: EventDetailsClientProps) {
+export function EventDetailsClient({ batch, packages, canAdjustPrices }: EventDetailsClientProps) {
+  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -153,13 +158,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
   const [emergencyName, setEmergencyName] = useState("");
   const [emergencyPhone, setEmergencyPhone] = useState("");
   const [travellerCount, setTravellerCount] = useState(1);
-  const [totalAmount, setTotalAmount] = useState<number>(batch.priceOverride || batch.packagePrice || 14499);
   const [paidAmount, setPaidAmount] = useState<number>(0);
-  const [initialBenefit, setInitialBenefit] = useState<TravellerBenefit>("STANDARD");
-  const [initialTicketWaiver, setInitialTicketWaiver] = useState(0);
-  const [initialCustomPackageAmount, setInitialCustomPackageAmount] = useState("");
-  const [initialBillingReason, setInitialBillingReason] = useState("");
-  const [initialExtraCharges, setInitialExtraCharges] = useState<TravellerExtraCharge[]>([]);
+  const [individualPrices,setIndividualPrices] = useState<InitialTravellerPrice[]>([{}]);
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [paymentReceiver, setPaymentReceiver] = useState<"Rishal" | "Nihas">("Rishal");
   const [transactionId, setTransactionId] = useState("");
@@ -190,15 +190,9 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
   let initialBillError = "";
   if (!editingBooking) {
     try {
-      const count = Math.min(200, Math.max(1, Math.floor(travellerCount) || 1));
+      const count = travellerCount;
       initialBill = calculateBookingBilling({
-        rows: createInitialBillingRows(count, unitPrice, [customerName], {
-          benefit: initialBenefit,
-          includedTicketValue: initialTicketWaiver,
-          customPackageAmount: initialCustomPackageAmount === "" ? null : Number(initialCustomPackageAmount),
-          extras: initialExtraCharges,
-          reason: initialBillingReason,
-        }),
+        rows: createIndividualBookingRows(count,unitPrice,customerName,individualPrices),
         travellerCount: count,
         paidAmount: paidAmount,
       });
@@ -265,13 +259,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
     setEmergencyName("");
     setEmergencyPhone("");
     setTravellerCount(1);
-    setTotalAmount(batch.priceOverride || batch.packagePrice || 14499);
     setPaidAmount(0);
-    setInitialBenefit("STANDARD");
-    setInitialTicketWaiver(0);
-    setInitialCustomPackageAmount("");
-    setInitialBillingReason("");
-    setInitialExtraCharges([]);
+    setIndividualPrices([{}]);
     setPaymentMethod("UPI");
     setPaymentReceiver("Rishal");
     setTransactionId("");
@@ -308,7 +297,6 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
     setEmergencyName(b.emergencyName || "");
     setEmergencyPhone(b.emergencyPhone || "");
     setTravellerCount(b.travellerCount || 1);
-    setTotalAmount(b.totalAmount);
     setPaidAmount(b.paidAmount);
     setBookingStatus(b.bookingStatus);
     setBoardingPoint(b.boardingPoint || batch.departurePoint);
@@ -337,6 +325,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
       return;
     }
 
+    if (!editingBooking && (!initialBill || initialBill.creditAmount > 0)) { setError(initialBillError || "Initial payment exceeds the booking total."); return; }
     setLoading(true);
 
     const payload = {
@@ -355,15 +344,8 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
       emergencyName: emergencyName.trim() || undefined,
       emergencyPhone: emergencyPhone.trim() || undefined,
       travellerCount: Number(travellerCount) || 1,
-      totalAmount: Number(totalAmount) || 0,
-      paidAmount: Number(paidAmount) || 0,
-      ...(!editingBooking ? {
-        initialBenefit,
-        initialTicketWaiver,
-        initialCustomPackageAmount: initialCustomPackageAmount === "" ? null : Number(initialCustomPackageAmount),
-        initialExtraCharges,
-        initialBillingReason,
-      } : {}),
+      totalAmount: editingBooking?.totalAmount ?? initialBill?.totalAmount ?? 0,
+      ...(!editingBooking ? {paidAmount: Number(paidAmount) || 0, initialTravellerPrices: individualPrices} : {}),
       paymentMethod,
       paymentReceiver,
       transactionId: transactionId.trim() || undefined,
@@ -395,6 +377,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
       setError(res.error);
     } else {
       setIsAddTravellerModalOpen(false);
+      router.refresh();
     }
   };
 
@@ -1082,171 +1065,43 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
               <div className="space-y-3">
                 <h3 className="font-extrabold text-xs uppercase tracking-wider text-[#3478F6]">3. Financials & Booking Status</h3>
                 
-                {/* Unit Price Info Banner */}
-                {unitPrice > 0 ? (
-                  <div className="bg-[#F3F7FF] border border-[#3478F6]/20 rounded-2xl p-3 flex items-center justify-between text-xs">
-                    <span className="text-gray-600 font-bold">Package Unit Rate:</span>
-                    <span className="font-extrabold text-[#3478F6] text-sm">{formatPrice(unitPrice)} <span className="text-[11px] font-normal text-gray-500">/ person</span></span>
-                  </div>
-                ) : (
-                  <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-xs font-bold text-red-600 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>Package price is not configured for this trip batch.</span>
-                  </div>
-                )}
-
-                {!editingBooking ? (
-                  <div className="rounded-2xl border border-[#DBE6FF] bg-[#F8FAFF] p-4 space-y-3">
-                    <h4 className="text-sm font-extrabold text-[#0B1026]">Free Packages, Tickets & Additional Charges</h4>
-                    <p className="text-xs text-[#667085]">
-                      These initial settings apply per traveller. After creating the booking, open the customer details to customize each person separately.
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="space-y-1 text-xs font-bold text-[#0B1026]">
-                        Package Billing
-                        <select value={initialBenefit} onChange={(e) => setInitialBenefit(e.target.value as TravellerBenefit)}
-                          className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2 text-xs">
-                          <option value="STANDARD">Regular — Full Package Fare</option>
-                          <option value="FULL_FREE">Fully Free — Package & Extras</option>
-                          <option value="PACKAGE_FREE">Package Free — Extras Paid</option>
-                          <option value="TICKET_FREE">Included Sleeper Ticket Free</option>
-                          <option value="CUSTOM">Custom Package Charge</option>
-                        </select>
-                      </label>
-                      {initialBenefit === "TICKET_FREE" && (
-                        <label className="space-y-1 text-xs font-bold text-[#0B1026]">
-                          Included Ticket Value to Waive (₹)
-                          <input type="number" min="0" step="0.01" value={initialTicketWaiver}
-                            onChange={(e) => setInitialTicketWaiver(Number(e.target.value))}
-                            className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2" />
-                        </label>
-                      )}
-                      {initialBenefit === "CUSTOM" && (
-                        <label className="space-y-1 text-xs font-bold text-[#0B1026]">
-                          New Package Charge per Person (₹)
-                          <input type="number" min="0" step="0.01" value={initialCustomPackageAmount}
-                            onChange={(e) => setInitialCustomPackageAmount(e.target.value)}
-                            className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2" />
-                        </label>
-                      )}
-                      {initialBenefit !== "STANDARD" && (
-                        <label className="space-y-1 text-xs font-bold text-[#0B1026] sm:col-span-2">
-                          Free / Special Guest Reason
-                          <input value={initialBillingReason} onChange={(e) => setInitialBillingReason(e.target.value)}
-                            placeholder="e.g. Influencer, special guest, sponsored ticket"
-                            className="w-full min-h-11 rounded-xl border border-[#DCE5F4] bg-white px-3 py-2" />
-                        </label>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#0B1026]">Extras (per traveller)</span>
-                      <button type="button" onClick={() => setInitialExtraCharges((items) => [
-                        ...items, { id: crypto.randomUUID(), category: "AC_UPGRADE",
-                          description: "Sleeper to AC upgrade difference", amount: 0, complimentary: false },
-                      ])} className="rounded-xl border border-[#3478F6]/30 bg-white px-3 py-2 text-xs font-bold text-[#3478F6]">
-                        + Add Charge
-                      </button>
-                    </div>
-                    {initialExtraCharges.map((extra) => (
-                      <div key={extra.id} className="grid gap-2 rounded-xl bg-white p-3 border border-[#DCE5F4] sm:grid-cols-12 sm:items-center">
-                        <select value={extra.category}
-                          onChange={(e) => setInitialExtraCharges(items => items.map(item => item.id === extra.id ? {
-                            ...item, category: e.target.value as TravellerExtraCharge["category"],
-                          } : item))} className="rounded-lg border p-2 text-xs sm:col-span-3">
-                          <option value="AC_UPGRADE">AC Upgrade</option><option value="TICKET">Ticket</option>
-                          <option value="VISA">Visa</option><option value="ACCOMMODATION">Stay</option>
-                          <option value="TRANSPORT">Transport</option><option value="OTHER">Other</option>
-                        </select>
-                        <input aria-label="Charge description" value={extra.description}
-                          onChange={(e) => setInitialExtraCharges(items => items.map(item => item.id === extra.id ? {
-                            ...item, description: e.target.value,
-                          } : item))} className="rounded-lg border p-2 text-xs sm:col-span-4" />
-                        <input aria-label="Charge amount" type="number" min="0" step="0.01" value={extra.amount}
-                          onChange={(e) => setInitialExtraCharges(items => items.map(item => item.id === extra.id ? {
-                            ...item, amount: Number(e.target.value),
-                          } : item))} className="rounded-lg border p-2 text-xs sm:col-span-2" />
-                        <label className="flex items-center gap-1 text-xs sm:col-span-2">
-                          <input type="checkbox" checked={Boolean(extra.complimentary)}
-                            onChange={(e) => setInitialExtraCharges(items => items.map(item => item.id === extra.id ? {
-                              ...item, complimentary: e.target.checked,
-                            } : item))} /> Free
-                        </label>
-                        <button type="button" aria-label="Remove charge" onClick={() => setInitialExtraCharges(items => items.filter(item => item.id !== extra.id))}
-                          className="rounded-lg border border-red-200 p-2 text-xs text-red-600 sm:col-span-1">×</button>
+                {editingBooking ? (
+                  <section className="space-y-3">
+                    <h4 className="text-sm font-extrabold text-[#0B1026]">Individual Traveller Pricing</h4>
+                    <p className="text-xs text-gray-500">Open each person separately to increase or decrease their price. Payments are managed through Add Payment.</p>
+                    {getBookingBillingRows(editingBooking,unitPrice).map(row=>(
+                      <div key={row.slot} className="rounded-xl border border-[#DBE6FF] bg-white p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0"><p className="text-[11px] text-gray-500">Person {row.slot}</p><p className="font-bold text-sm break-words">{row.name}</p></div>
+                        {row.cancellation ? <span className="text-xs font-bold text-red-600">Cancelled</span> : canAdjustPrices ? <Link href={`/admin/upcoming-trips/${batch.id}/customers/${editingBooking.id}/travellers/${row.slot}`} className="rounded-lg border border-[#3478F6]/30 bg-[#F3F7FF] px-3 py-2 text-xs font-bold text-[#3478F6]">Increase / Decrease Price ›</Link> : <span className="text-xs text-gray-500">Admin only</span>}
                       </div>
                     ))}
-                    {initialBill && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-[#DBE6FF] p-3 text-xs">
-                      <span>Base: {formatPrice(initialBill.packagePayable)} • Extras: {formatPrice(initialBill.extrasPayable)}</span>
-                      <strong className="text-[#3478F6]">Total: {formatPrice(initialBill.totalAmount)} • Balance: {formatPrice(initialBill.balanceAmount)}</strong>
-                    </div>}
+                    <p className="text-xs text-gray-500">Existing booking: {editingBooking.travellerCount} travellers · Recorded paid: {formatPrice(editingBooking.paidAmount)}</p>
+                    <Link href={`/admin/upcoming-trips/${batch.id}/customers/${editingBooking.id}`} className="text-xs font-bold text-[#3478F6]">View booking and add travellers / payments ›</Link>
+                  </section>
+                ) : (
+                  <section className="space-y-3">
+                    <label className="block text-xs font-bold">Number of Travellers *
+                      <input type="number" min="1" max={Math.min(200,Math.max(1,availableSeats))} required value={travellerCount}
+                        onChange={e=>{const count=Math.min(200,Math.max(1,Math.floor(Number(e.target.value)||1)));setTravellerCount(count);setIndividualPrices(old=>Array.from({length:count},(_,i)=>old[i]||{}));}}
+                        className="mt-1 w-full rounded-xl border bg-[#F3F7FF] p-3"/>
+                    </label>
+                    <h4 className="text-sm font-extrabold">Individual Traveller Pricing</h4>
+                    {individualPrices.map((row,i)=><InitialTravellerPriceCard key={i} index={i} row={row} primaryName={customerName} rate={unitPrice} canAdjust={canAdjustPrices}
+                      payable={initialBill?.rows[i]?.totalPayable} onChange={next=>setIndividualPrices(old=>old.map((r,j)=>i===j?next:r))}/>)}
                     {initialBillError && <p role="alert" className="text-xs font-bold text-red-600">{initialBillError}</p>}
-                  </div>
-                ) : <p className="rounded-xl border border-[#DBE6FF] bg-[#F8FAFF] p-3 text-xs text-[#3478F6]">
-                  For an existing booking, change free services, tickets, AC upgrades and individual rates on the customer details page.
-                </p>}
-
+                    <label className="block text-xs font-bold">Initial Paid Amount (₹) — whole booking
+                      <input type="number" min="0" step="0.01" value={paidAmount} onChange={e=>setPaidAmount(Number(e.target.value))}
+                        className="mt-1 w-full rounded-xl border bg-[#F3F7FF] p-3 text-emerald-700"/>
+                    </label>
+                    {initialBill && <div className="rounded-xl border bg-[#F8FAFC] p-3 space-y-1 text-xs">
+                      <p>Combined total: <strong>{formatPrice(initialBill.totalAmount)}</strong></p>
+                      <p>Remaining: <strong>{formatPrice(initialBill.balanceAmount)}</strong> · {initialBill.paymentStatus}</p>
+                      {initialBill.creditAmount > 0 && <p className="text-red-600 font-bold">Paid amount exceeds the total.</p>}
+                    </div>}
+                  </section>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#0B1026] mb-1">Number of Travellers *</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={travellerCount}
-                      onChange={(e) => setTravellerCount(Math.max(1, Number(e.target.value)))}
-                      required
-                      className="w-full bg-[#F3F7FF] border border-[#E8ECF3] rounded-xl px-3.5 py-2 text-xs font-bold outline-none focus:border-[#3478F6]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#0B1026] mb-1">Booking Total Including Extras (₹) <span className="text-gray-400 font-normal">(Auto)</span></label>
-                    <input
-                      type="text"
-                      value={formatPrice(editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * Math.max(1, travellerCount))}
-                      readOnly
-                      disabled
-                      className="w-full bg-[#E8ECF3]/40 border border-[#E8ECF3] rounded-xl px-3.5 py-2 text-xs font-extrabold text-[#3478F6] cursor-not-allowed"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#0B1026] mb-1">Initial Paid Amount (₹)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={paidAmount}
-                      onChange={(e) => setPaidAmount(Number(e.target.value))}
-                      placeholder="0"
-                      className="w-full bg-[#F3F7FF] border border-[#E8ECF3] rounded-xl px-3.5 py-2 text-xs font-bold text-emerald-600 outline-none focus:border-[#3478F6]"
-                    />
-                  </div>
-                </div>
-
-                {/* Calculation Breakdown & Derived Status */}
-                <div className="bg-[#F8FAFC] border border-[#E8ECF3] rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div className="text-gray-600 font-medium">
-                    Breakdown: <strong className="text-[#0B1026]">{travellerCount} {travellerCount > 1 ? "travellers" : "traveller"}</strong> = <span className="font-extrabold text-[#3478F6]">{formatPrice(editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * Math.max(1, travellerCount))}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-gray-400 font-bold text-[11px]">Auto Status:</span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                      paidAmount >= (editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * travellerCount) && (editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * travellerCount) > 0
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                        : paidAmount > 0
-                        ? "bg-amber-100 text-amber-800 border-amber-200"
-                        : "bg-red-100 text-red-800 border-red-200"
-                    }`}>
-                      {paidAmount >= (editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * travellerCount) && (editingBooking ? editingBooking.totalAmount : initialBill?.totalAmount ?? unitPrice * travellerCount) > 0
-                        ? "Paid"
-                        : paidAmount > 0
-                        ? "Partially Paid"
-                        : "Pending"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {!editingBooking && <>
                   <div>
                     <label className="block text-[11px] font-bold text-[#0B1026] mb-1">Received By</label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1281,6 +1136,7 @@ export function EventDetailsClient({ batch, packages }: EventDetailsClientProps)
                     />
                   </div>
 
+                  </>}
                   <div>
                     <label className="block text-[11px] font-bold text-[#0B1026] mb-1">Booking Status</label>
                     <select
